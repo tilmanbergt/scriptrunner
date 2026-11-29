@@ -1,0 +1,156 @@
+11:22:23 === P1 eval ===
+11:22:23 P1 engine {"Bytecode Version":96,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"for RN 0.79.2","Debugger Enabled":false,"CommonJS Modules":"None"}
+11:22:23 P1a new Function sync => 2 (expect 2)
+11:22:23 P1b FAIL async body: 2:9:async functions are unsupported
+11:22:23 P1c error message: 2:9:async functions are unsupported
+11:22:23 P1c stack: SyntaxError: 2:9:async functions are unsupported
+    at Function (native)
+    at T (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:536:1949)
+    at ?anon_0_ (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:536:3049)
+    at next (native)
+    at n (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:402:73)
+    at c (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:402:284)
+    at anonymous (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:402:343)
+    at tryCallTwo (address at InternalBytecode.js:1:1222)
+    at doResolve (address at InternalBytecode.js:1:2541)
+    at Promise (address at InternalBytecode.js:1:1318)
+    at anonymous (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:402:235)
+    at apply (native)
+    at k (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:536:4041)
+    at apply (native)
+    at R (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:536:2308)
+    at ?anon_0_ (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:536:11545)
+    at next (native)
+    at n (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:402:73)
+    at c (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:402:284)
+    at anonymous (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:402:343)
+    at tryCallTwo (address at InternalBytecode.js:1:1222)
+    at doResolve (address at InternalBytecode.js:1:2541)
+    at Promise (address at InternalBytecode.js:1:1318)
+    at anonymous (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:402:235)
+    at value (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:327:7945)
+    at value (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:327:7237)
+    at onResponderRelease (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:327:5038)
+    at O (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:313:3987)
+    at Ke (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:313:16781)
+    at forEach (native)
+    at he (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:313:8632)
+    at anonymous (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:313:17132)
+    at Ye (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:313:118041)
+    at Ge (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:313:16591)
+    at en (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:313:16968)
+    at receiveTouches (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:313:19226)
+    at apply (native)
+    at value (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:10:4011)
+    at anonymous (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:10:804)
+    at value (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:10:2634)
+    at value (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:10:776)
+11:22:23 P1c note: script line 3 - compare with the stack to find the line offset
+11:22:23 P1d FAIL: 2:9:async functions are unsupported
+11:22:23 P1e FAIL: 2:9:async functions are unsupported
+11:22:23 P1f time limit => 2:9:async functions are unsupported (expect "script timed out after 2000 ms")
+11:22:23 P1 done
+11:22:35 === P2 files ===
+11:22:35 P2a FILE:READ before asking => 0
+11:22:35 P2a native list of Note/ with READ=0 refused: Plugin [xend43lpqsijta1o] has no READ permission on sdcard: /storage/emulated/0/Note
+11:22:35 P2 hasPermission plugin.permission.FILE:READ => 0
+11:22:39 P2 requestPermission plugin.permission.FILE:READ => 2 (0 no, 1 this time, 2 always, -1 cancel)
+11:22:39 P2 hasPermission plugin.permission.FILE:WRITE => 0
+11:22:42 P2 requestPermission plugin.permission.FILE:WRITE => 2 (0 no, 1 this time, 2 always, -1 cancel)
+11:22:42 P2b FileUtils.getExportPath => /storage/emulated/0/EXPORT
+11:22:42 P2c S0File.ensureDir /storage/emulated/0/EXPORT/SuperRunner => true
+11:22:42 P2c S0File.ensureDir /storage/emulated/0/EXPORT/SuperRunner/Scripts => true
+11:22:42 P2c S0File.ensureDir /storage/emulated/0/EXPORT/SuperRunner/Logs => true
+11:22:42 P2 report file: /storage/emulated/0/EXPORT/SuperRunner/Logs/s0-report-20261129T112205.txt
+11:22:23 === P1 eval ===
+11:22:23 P1 engine {"Bytecode Version":96,"Builtins Frozen":false,"VM Experiments":0,"Build":"Release","GC":"hades (concurrent)","OSS Release Version":"for RN 0.79.2","Debugger Enabled":false,"CommonJS Modules":"None"}
+11:22:23 P1a new Function sync => 2 (expect 2)
+11:22:23 P1b FAIL async body: 2:9:async functions are unsupported
+11:22:23 P1c error message: 2:9:async functions are unsupported
+11:22:23 P1c stack: SyntaxError: 2:9:async functions are unsupported
+    at Function (native)
+    at T (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:536:1949)
+    at ?anon_0_ (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:536:3049)
+    at next (native)
+    at n (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:402:73)
+    at c (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:402:284)
+    at anonymous (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:402:343)
+    at tryCallTwo (address at InternalBytecode.js:1:1222)
+    at doResolve (address at InternalBytecode.js:1:2541)
+    at Promise (address at InternalBytecode.js:1:1318)
+    at anonymous (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:402:235)
+    at apply (native)
+    at k (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:536:4041)
+    at apply (native)
+    at R (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:536:2308)
+    at ?anon_0_ (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:536:11545)
+    at next (native)
+    at n (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:402:73)
+    at c (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:402:284)
+    at anonymous (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:402:343)
+    at tryCallTwo (address at InternalBytecode.js:1:1222)
+    at doResolve (address at InternalBytecode.js:1:2541)
+    at Promise (address at InternalBytecode.js:1:1318)
+    at anonymous (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:402:235)
+    at value (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:327:7945)
+    at value (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:327:7237)
+    at onResponderRelease (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:327:5038)
+    at O (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:313:3987)
+    at Ke (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:313:16781)
+    at forEach (native)
+    at he (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:313:8632)
+    at anonymous (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:313:17132)
+    at Ye (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:313:118041)
+    at Ge (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:313:16591)
+    at en (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:313:16968)
+    at receiveTouches (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:313:19226)
+    at apply (native)
+    at value (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:10:4011)
+    at anonymous (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:10:804)
+    at value (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:10:2634)
+    at value (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/xend43lpqsijta1o/SuperRunnerS0.bundle:10:776)
+11:22:23 P1c note: script line 3 - compare with the stack to find the line offset
+11:22:23 P1d FAIL: 2:9:async functions are unsupported
+11:22:23 P1e FAIL: 2:9:async functions are unsupported
+11:22:23 P1f time limit => 2:9:async functions are unsupported (expect "script timed out after 2000 ms")
+11:22:23 P1 done
+11:22:35 === P2 files ===
+11:22:35 P2a FILE:READ before asking => 0
+11:22:35 P2a native list of Note/ with READ=0 refused: Plugin [xend43lpqsijta1o] has no READ permission on sdcard: /storage/emulated/0/Note
+11:22:35 P2 hasPermission plugin.permission.FILE:READ => 0
+11:22:39 P2 requestPermission plugin.permission.FILE:READ => 2 (0 no, 1 this time, 2 always, -1 cancel)
+11:22:39 P2 hasPermission plugin.permission.FILE:WRITE => 0
+11:22:42 P2 requestPermission plugin.permission.FILE:WRITE => 2 (0 no, 1 this time, 2 always, -1 cancel)
+11:22:42 P2b FileUtils.getExportPath => /storage/emulated/0/EXPORT
+11:22:42 P2c S0File.ensureDir /storage/emulated/0/EXPORT/SuperRunner => true
+11:22:42 P2c S0File.ensureDir /storage/emulated/0/EXPORT/SuperRunner/Scripts => true
+11:22:42 P2c S0File.ensureDir /storage/emulated/0/EXPORT/SuperRunner/Logs => true
+11:22:42 P2 report file: /storage/emulated/0/EXPORT/SuperRunner/Logs/s0-report-20261129T112205.txt
+11:22:42 P2d FileUtils.listFiles(Scripts) => null
+11:22:42 P2e S0File.listDir(Scripts) .js => []
+11:22:42 P2f wrote sample Scripts/hello.js
+11:22:42 P2g readText /storage/emulated/0/EXPORT/SuperRunner/Scripts/hello.js => 145 chars, first line: // @name Hello
+11:22:42 P2g/h FAIL 2:9:async functions are unsupported
+11:22:42 P2i root lock refused write into Note/ => outside EXPORT/SuperRunner: /storage/emulated/0/Note/s0-should-not-exist.txt (expected)
+11:22:43 P2 done
+11:22:49 === P3 note writes ===
+11:22:49 P3 current file /storage/emulated/0/Note/2 Areas/Supernote Plugins/Superrunner Test.note page 1 of 2
+11:22:49 P3 pageSize => {"result":{"height":1872,"width":1404},"success":true}
+11:22:49 P3 penInfo => {"result":{"color":0,"width":400,"type":10},"success":true}
+11:22:49 P3 elements before => 4
+11:22:50 P3-A PluginCommAPI.insertGeometry (left square, x=100) => {"result":true,"success":true}
+11:22:50 P3 elements after A => 5
+11:22:50 P3-B PluginCommAPI.insertPageElements (middle square, x=400) => {"result":true,"success":true}
+11:22:51 P3 elements after B => 6
+11:22:51 P3-C saveCurrentNote => {"result":true,"success":true}
+11:22:51 P3-C PluginFileAPI.insertElements (right square, x=700) => {"result":true,"success":true}
+11:22:51 P3 elements after C => 6
+11:22:52 P3 NOW: close the spike, look at the page. Which squares (left A, middle B, right C) do you see?
+11:22:52 P3 then reopen the spike and tap the matching "seen" buttons, then "reloadFile" and check again.
+11:22:55 P3-R PluginCommAPI.reloadFile => {"result":true,"success":true}
+11:22:55 P3-R close the spike again and check which squares are visible now; record with the buttons
+11:23:02 P3 OBSERVED: B (middle) visible
+11:23:04 P3 OBSERVED: C (right) visible
+11:23:08 P3 OBSERVED: no square visible
+11:23:10 P3 OBSERVED: the lines above are after reloadFile
+11:23:11 P3 OBSERVED: the lines above are after closing and reopening the note

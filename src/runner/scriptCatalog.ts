@@ -1,0 +1,61 @@
+/**
+ * The scripts in EXPORT/SuperRunner/Scripts, for the Scripts screen: name and description from the
+ * header, the source, and whether the script would even start (syntax and rewrite checked up
+ * front, so a broken script shows "● error" in the list instead of failing at Run).
+ */
+import {fallbackName, parseScriptHeader} from '../domain/scriptHeader';
+import {ensureFolders, listScripts, PermissionMissing, readScript} from '../supernote/superRunnerFile';
+import {errorMessage} from '../utils/errorMessage';
+import {transformScript} from './scriptTransform';
+
+export interface ScriptEntry {
+  file: string;
+  name: string;
+  desc: string | null;
+  size: number;
+  mtimeMs: number;
+  source: string | null;
+  /** Why it won't start (read failed, syntax), or null. */
+  problem: string | null;
+}
+
+export type CatalogResult =
+  | {ok: true; scripts: ScriptEntry[]; foldersReady: boolean}
+  | {ok: false; reason: 'read' | 'error'; message: string};
+
+export async function loadCatalog(): Promise<CatalogResult> {
+  let foldersReady = false;
+  try {
+    foldersReady = await ensureFolders();
+  } catch {
+    foldersReady = false;
+  }
+  try {
+    const files = await listScripts();
+    const scripts: ScriptEntry[] = [];
+    for (const f of files) {
+      let source: string | null = null;
+      let problem: string | null = null;
+      try {
+        source = await readScript(f.name);
+        transformScript(source);
+      } catch (e) {
+        problem = source === null ? `can't read: ${errorMessage(e)}` : errorMessage(e);
+      }
+      const header = source ? parseScriptHeader(source) : null;
+      scripts.push({
+        file: f.name,
+        name: header?.name ?? fallbackName(f.name),
+        desc: header?.desc ?? null,
+        size: f.size,
+        mtimeMs: f.mtimeMs,
+        source,
+        problem,
+      });
+    }
+    return {ok: true, scripts, foldersReady};
+  } catch (e) {
+    if (e instanceof PermissionMissing) {return {ok: false, reason: 'read', message: "Reading isn't allowed."};}
+    return {ok: false, reason: 'error', message: `Couldn't list the scripts: ${errorMessage(e)}`};
+  }
+}

@@ -1,0 +1,102 @@
+/**
+ * The root-locked native file module (docs/dev/history/technical-design-mvp.md §3.5, layer L3).
+ * It takes file names, not paths, and only touches files below EXPORT/SuperRunner. Every call checks
+ * the host grant first (layer L1): the host enforces FILE:READ/WRITE on native file access too (S0 §10).
+ */
+import {NativeModules} from 'react-native';
+import {log, logError} from '../utils/log';
+import {errorMessage} from '../utils/errorMessage';
+import {ensureFileReadPermission, hasPluginPermission, FILE_READ_PERMISSION, FILE_WRITE_PERMISSION, forgetPermissionGrants} from './pluginPermissions';
+
+export interface ScriptFileInfo {
+  name: string;
+  size: number;
+  mtimeMs: number;
+}
+
+export interface NoteStat {
+  exists: boolean;
+  mtimeMs: number;
+  size: number;
+}
+
+interface SuperRunnerFileNative {
+  ensureFolders(): Promise<boolean>;
+  listScripts(): Promise<ScriptFileInfo[]>;
+  readScript(name: string): Promise<string>;
+  appendLog(name: string, text: string): Promise<number>;
+  statNote(path: string): Promise<NoteStat>;
+  readSettings(): Promise<string | null>;
+  writeSettings(text: string): Promise<boolean>;
+}
+
+function native(): SuperRunnerFileNative {
+  const m = (NativeModules as {SuperRunnerFile?: SuperRunnerFileNative}).SuperRunnerFile;
+  if (!m) {throw new Error('The SuperRunnerFile native module is missing from this build.');}
+  return m;
+}
+
+export class PermissionMissing extends Error {
+  readonly permission: 'read' | 'write';
+  constructor(permission: 'read' | 'write') {
+    super(permission === 'read' ? "Reading isn't allowed." : "Writing isn't allowed.");
+    this.name = 'PermissionMissing';
+    this.permission = permission;
+  }
+}
+
+async function call<T>(name: string, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    forgetPermissionGrants();
+    logError(`SuperRunnerFile.${name} failed`, errorMessage(e));
+    throw e;
+  }
+}
+
+/** Creates Scripts/ and Logs/. Needs FILE:WRITE, which it never asks for: false when not granted. */
+export async function ensureFolders(): Promise<boolean> {
+  if (!(await hasPluginPermission(FILE_WRITE_PERMISSION))) {return false;}
+  return call('ensureFolders', () => native().ensureFolders());
+}
+
+export async function listScripts(): Promise<ScriptFileInfo[]> {
+  if (!(await ensureFileReadPermission())) {throw new PermissionMissing('read');}
+  const list = await call('listScripts', () => native().listScripts());
+  log('listScripts:', `${list.length} scripts`);
+  return [...list].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function readScript(name: string): Promise<string> {
+  if (!(await ensureFileReadPermission())) {throw new PermissionMissing('read');}
+  return call('readScript', () => native().readScript(name));
+}
+
+/**
+ * Appends to a run log. Uses the FILE:WRITE grant without ever asking (gate R asks once per run,
+ * §3.4.2): false when not granted, so the log stays in memory.
+ */
+export async function appendLog(name: string, text: string): Promise<boolean> {
+  if (!(await hasPluginPermission(FILE_WRITE_PERMISSION))) {return false;}
+  await call('appendLog', () => native().appendLog(name, text));
+  return true;
+}
+
+export async function statNote(path: string): Promise<NoteStat> {
+  if (!(await ensureFileReadPermission())) {throw new PermissionMissing('read');}
+  return call('statNote', () => native().statNote(path));
+}
+
+/** EXPORT/SuperRunner/settings.json's text, or null when there is none or reading isn't allowed. */
+export async function readSettingsFile(): Promise<string | null> {
+  if (!(await hasPluginPermission(FILE_READ_PERMISSION))) {return null;}
+  return call('readSettings', () => native().readSettings());
+}
+
+/** Replaces settings.json. Needs FILE:WRITE, never asks for it: false when not granted. */
+export async function writeSettingsFile(text: string): Promise<boolean> {
+  if (!(await hasPluginPermission(FILE_WRITE_PERMISSION))) {return false;}
+  await call('writeSettings', () => native().writeSettings(text));
+  return true;
+}

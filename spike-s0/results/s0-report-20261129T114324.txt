@@ -1,0 +1,37 @@
+11:43:42 === P2 files ===
+11:43:42 P2a FILE:READ before asking => 1
+11:43:42 P2a native list of Note/ with READ=1 => 6 entries [".gtdpara_tmp","1 Projects","2 Areas","3 Resources","4 Archive"]
+11:43:42 P2 hasPermission plugin.permission.FILE:READ => 1
+11:43:42 P2 hasPermission plugin.permission.FILE:WRITE => 1
+11:43:42 P2b FileUtils.getExportPath => /storage/emulated/0/EXPORT
+11:43:42 P2c S0File.ensureDir /storage/emulated/0/EXPORT/SuperRunner => true
+11:43:42 P2c S0File.ensureDir /storage/emulated/0/EXPORT/SuperRunner/Scripts => true
+11:43:43 P2c S0File.ensureDir /storage/emulated/0/EXPORT/SuperRunner/Logs => true
+11:43:43 P2 report file: /storage/emulated/0/EXPORT/SuperRunner/Logs/s0-report-20261129T114324.txt
+11:43:43 P2d FileUtils.listFiles(Scripts) => [{"type":1,"path":"/storage/emulated/0/EXPORT/SuperRunner/Scripts/hello.js"}]
+11:43:43 P2e S0File.listDir(Scripts) .js => ["hello.js"]
+11:43:43 P2g readText /storage/emulated/0/EXPORT/SuperRunner/Scripts/hello.js => 145 chars, first line: // @name Hello
+11:43:44   sn.log: hello from a file script, note: Superrunner Test.note page 2 of 3
+11:43:44 P2h run file script => 3
+11:43:44 P2i root lock refused write into Note/ => outside EXPORT/SuperRunner: /storage/emulated/0/Note/s0-should-not-exist.txt (expected)
+11:43:44 P2 done
+11:43:54 === P3-A on page 2 of 3 (getCurrentPageNum = 1, 0-based) ===
+11:43:54 P3-A elements before (file read) => 11
+11:43:55 P3-A PluginCommAPI.insertGeometry, left square x=100 => {"result":true,"success":true}
+11:43:55 P3-A elements after (file read) => 12
+11:43:55 P3-A NOW: close the spike WITHOUT turning the page, look, reopen, tap "seen now" or "not seen".
+11:44:21 P3 OBSERVED: the last square is visible
+11:44:26 === P3-B on page 2 of 3 (getCurrentPageNum = 1, 0-based) ===
+11:44:26 P3-B elements before (file read) => 12
+11:44:26 P3-B PluginCommAPI.insertPageElements, middle square x=400 => {"result":true,"success":true}
+11:44:26 P3-B elements after (file read) => 13
+11:44:27 P3-B NOW: close the spike WITHOUT turning the page, look, reopen, tap "seen now" or "not seen".
+11:44:50 P3 OBSERVED: the last square is visible
+11:44:52 === P3-C on page 2 of 3 (getCurrentPageNum = 1, 0-based) ===
+11:44:52 P3-C elements before (file read) => 13
+11:44:52 P3-C saveCurrentNote => {"result":true,"success":true}
+11:44:53 P3-C PluginFileAPI.insertElements, right square x=700 => {"result":true,"success":true}
+11:44:53 P3-C elements after (file read) => 13
+11:44:53 P3-C NOW: close the spike WITHOUT turning the page, look, reopen, tap "seen now" or "not seen".
+11:45:10 P3 OBSERVED: the last square is visible
+11:45:57 P3 OBSERVED: after reopening the note, A, B and C are all there

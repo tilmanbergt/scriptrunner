@@ -1,0 +1,194 @@
+/**
+ * Scripts (docs/dev/history/technical-design-mvp.md §3.9, canvas "1 · Scripts"): the scripts in
+ * EXPORT/SuperRunner/Scripts on the left, the selected one on the right with what it touches, its
+ * source and Run. Lists page, they never scroll (Kept GTD's PagedSection).
+ */
+import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import {Pressable, StyleSheet, Text, View} from 'react-native';
+import PagedSection from '../ui/PagedSection';
+import PillButton from '../ui/PillButton';
+import StatusLine from '../ui/StatusLine';
+import {FONT, SPACING, useThemeColors} from '../ui/theme';
+import {describeScope, MVP_SCOPE} from '../domain/scope';
+import {clockTime} from '../domain/runLogFormat';
+import {displayPath, fileName, SCRIPTS_FOLDER} from '../supernote/devicePaths';
+import {getCurrentFile, isNotePath} from '../supernote/hostContext';
+import {ensureFileReadPermission} from '../supernote/pluginPermissions';
+import {loadCatalog, ScriptEntry} from '../runner/scriptCatalog';
+import {useEinkRefreshOnLoad} from '../utils/screenRefresh';
+
+interface Props {
+  onRun: (file: string) => void;
+  /** file → time of its last run in this session. */
+  lastRuns: Record<string, number>;
+  running: boolean;
+}
+
+const ROW_HEIGHT = 64;
+const SOURCE_ROW_HEIGHT = 22;
+
+export default function ScriptsScreen({onRun, lastRuns, running}: Props): React.JSX.Element {
+  const {textColor, borderColor} = useThemeColors();
+  const [loading, setLoading] = useState(true);
+  const [scripts, setScripts] = useState<ScriptEntry[]>([]);
+  const [status, setStatus] = useState<{text: string; needsRead?: boolean} | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  useEinkRefreshOnLoad(loading);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [catalog, current] = await Promise.all([loadCatalog(), getCurrentFile().catch(() => ({path: null, page: 0}))]);
+    setNote(isNotePath(current.path) ? current.path : null);
+    if (catalog.ok) {
+      setScripts(catalog.scripts);
+      setStatus(catalog.foldersReady ? null : {text: "EXPORT/SuperRunner couldn't be created: writing isn't allowed."});
+      setSelected(prev => (prev && catalog.scripts.some(s => s.file === prev) ? prev : catalog.scripts[0]?.file ?? null));
+    } else {
+      setScripts([]);
+      setStatus({text: catalog.message, needsRead: catalog.reason === 'read'});
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load, reloadKey]);
+
+  const current = scripts.find(s => s.file === selected) ?? null;
+  const sourceLines = useMemo(() => (current?.source ?? '').replace(/\r\n/g, '\n').split('\n'), [current]);
+  const scope = describeScope(MVP_SCOPE);
+
+  return (
+    <View style={styles.root}>
+      <View style={styles.left}>
+        <PagedSection<ScriptEntry>
+          header={`${displayPath(SCRIPTS_FOLDER)} · ${scripts.length} script${scripts.length === 1 ? '' : 's'}`}
+          headerAccessory={
+            <Pressable onPress={() => setReloadKey(k => k + 1)} hitSlop={8}>
+              <Text style={styles.link}>Reload</Text>
+            </Pressable>
+          }
+          rows={scripts}
+          rowHeight={() => ROW_HEIGHT}
+          heightKey="scripts:list"
+          emptyHint={loading ? 'Loading…' : 'No scripts yet: put .js files into EXPORT/SuperRunner/Scripts, then tap Reload.'}
+          renderRow={s => {
+            const on = s.file === selected;
+            const last = lastRuns[s.file];
+            return (
+              <Pressable onPress={() => setSelected(s.file)} style={[styles.row, {borderColor}, on && styles.rowOn]}>
+                <View style={styles.rowText}>
+                  <Text style={[styles.rowName, on && styles.onText]} numberOfLines={1}>{s.name}</Text>
+                  <Text style={[styles.rowDesc, on && styles.onText]} numberOfLines={1}>
+                    {s.problem ? s.problem : s.desc ?? s.file}
+                  </Text>
+                </View>
+                <Text style={[styles.rowMeta, on && styles.onText, s.problem ? styles.bold : null]}>
+                  {s.problem ? '● error' : last ? clockTime(last) : 'never'}
+                </Text>
+              </Pressable>
+            );
+          }}
+          textColor={textColor}
+          borderColor={borderColor}
+        />
+        {status ? (
+          <StatusLine
+            text={status.text}
+            strong
+            action={status.needsRead ? {label: 'Allow', onPress: async () => {
+              if (await ensureFileReadPermission()) {setReloadKey(k => k + 1);}
+            }} : undefined}
+          />
+        ) : null}
+        <Text style={styles.hint}>
+          Scripts work on the note that is open. They never change it on their own: changes are listed first, and only
+          Apply writes them. Every run's log is saved to EXPORT/SuperRunner/Logs.
+        </Text>
+      </View>
+
+      <View style={styles.panel}>
+        {current ? (
+          <>
+            <Text style={styles.title} numberOfLines={2}>{current.name}</Text>
+            <Text style={styles.caption}>{current.file} · {sourceLines.length} lines</Text>
+            <View style={[styles.facts, {borderColor}]}>
+              <Fact label="Runs on" value={note ? fileName(note) : 'no note open'} strong />
+              <Fact label="Reads" value={scope.reads} />
+              <Fact label="Proposes" value={scope.proposes} />
+            </View>
+            {current.problem ? <StatusLine text={`Won't run: ${current.problem}`} strong /> : null}
+            <View style={styles.source}>
+              <PagedSection<{n: number; text: string}>
+                header="Script"
+                rows={sourceLines.map((text, i) => ({n: i + 1, text}))}
+                rowHeight={() => SOURCE_ROW_HEIGHT}
+                resetKey={current.file}
+                heightKey="scripts:source"
+                renderRow={r => (
+                  <Text style={styles.code} numberOfLines={1}>
+                    <Text style={styles.lineNo}>{String(r.n).padStart(3, ' ')}  </Text>
+                    {r.text}
+                  </Text>
+                )}
+                textColor={textColor}
+                borderColor={borderColor}
+              />
+            </View>
+            <View style={styles.actions}>
+              <Text style={styles.caption}>Nothing changes until you review and apply.</Text>
+              <PillButton
+                label={running ? 'Running…' : 'Run'}
+                onPress={() => onRun(current.file)}
+                disabled={running || !note || !!current.problem}
+                primary
+                size="large"
+                textColor={textColor}
+                borderColor={borderColor}
+              />
+            </View>
+          </>
+        ) : (
+          <Text style={styles.caption}>{loading ? 'Loading…' : 'Choose a script on the left.'}</Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function Fact({label, value, strong}: {label: string; value: string; strong?: boolean}): React.JSX.Element {
+  return (
+    <View style={styles.fact}>
+      <Text style={styles.factLabel}>{label}</Text>
+      <Text style={[styles.factValue, strong && styles.bold]} numberOfLines={1}>{value}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {flex: 1, flexDirection: 'row', padding: SPACING.base},
+  left: {flex: 5, marginRight: SPACING.base},
+  panel: {flex: 6, borderWidth: 2, borderColor: '#000000', borderRadius: 6, padding: SPACING.base},
+  link: {fontSize: FONT.small, textDecorationLine: 'underline', marginLeft: SPACING.sm},
+  row: {height: ROW_HEIGHT, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, paddingHorizontal: SPACING.sm},
+  rowOn: {backgroundColor: '#000000'},
+  rowText: {flex: 1, marginRight: SPACING.sm},
+  rowName: {fontSize: FONT.medium, color: '#000000'},
+  rowDesc: {fontSize: FONT.small, color: '#666666'},
+  rowMeta: {fontSize: FONT.small, color: '#666666'},
+  onText: {color: '#ffffff'},
+  bold: {fontWeight: '700'},
+  hint: {fontSize: FONT.small, color: '#666666', marginTop: SPACING.md, lineHeight: 21},
+  title: {fontSize: FONT.large, fontWeight: '700'},
+  caption: {fontSize: FONT.small, color: '#666666', flexShrink: 1, marginRight: SPACING.sm},
+  facts: {borderTopWidth: 1, borderBottomWidth: 1, marginVertical: SPACING.md, paddingVertical: SPACING.xs},
+  fact: {flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4},
+  factLabel: {fontSize: FONT.medium, color: '#000000'},
+  factValue: {fontSize: FONT.medium, color: '#000000', flexShrink: 1, marginLeft: SPACING.base},
+  source: {flex: 1, minHeight: 120},
+  code: {fontFamily: 'monospace', fontSize: 14, height: SOURCE_ROW_HEIGHT, color: '#000000'},
+  lineNo: {color: '#999999'},
+  actions: {flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: SPACING.md},
+});

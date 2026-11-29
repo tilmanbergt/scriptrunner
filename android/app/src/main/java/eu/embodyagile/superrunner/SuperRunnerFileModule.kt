@@ -1,0 +1,143 @@
+package eu.embodyagile.superrunner
+
+import android.util.Log
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.Promise
+import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.ReactContextBaseJavaModule
+import com.facebook.react.bridge.ReactMethod
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * SuperRunner's only native file access (docs/dev/history/technical-design-mvp.md §3.5, layer L3).
+ *
+ * Root-locked: it takes file names, never paths, and only touches Scripts/, Logs/ and
+ * settings.json below EXPORT/SuperRunner (SuperRunnerPaths). It holds no delete and no general write. The one call that
+ * takes a path, statNote, only reads a .note file's size and date.
+ *
+ * The host checks the plugin's FILE:READ/WRITE grants for this code too (S0 §10); the JS side
+ * (src/supernote/superRunnerFile.ts) checks them before every call as well.
+ */
+class SuperRunnerFileModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
+
+    companion object {
+        private const val NAME = "SuperRunnerFile"
+        private const val TAG = "SuperRunnerFile"
+        val ROOT = File("/storage/emulated/0/EXPORT/SuperRunner")
+    }
+
+    private val paths by lazy { SuperRunnerPaths(ROOT) }
+
+    override fun getName(): String = NAME
+
+    @ReactMethod
+    fun ensureFolders(promise: Promise) {
+        try {
+            val ok = (paths.scripts.isDirectory || paths.scripts.mkdirs()) && (paths.logs.isDirectory || paths.logs.mkdirs())
+            Log.d(TAG, "ensureFolders: $ok")
+            promise.resolve(ok)
+        } catch (e: Throwable) {
+            Log.e(TAG, "ensureFolders failed", e)
+            promise.reject("E_FOLDERS", e.message ?: e.toString(), e)
+        }
+    }
+
+    @ReactMethod
+    fun listScripts(promise: Promise) {
+        try {
+            val list = Arguments.createArray()
+            val files = paths.scripts.listFiles() ?: emptyArray()
+            for (f in files.sortedBy { it.name.lowercase() }) {
+                if (!f.isFile || !SuperRunnerPaths.SCRIPT_NAME.matches(f.name) || f.name.startsWith(".")) continue
+                val entry = Arguments.createMap()
+                entry.putString("name", f.name)
+                entry.putDouble("size", f.length().toDouble())
+                entry.putDouble("mtimeMs", f.lastModified().toDouble())
+                list.pushMap(entry)
+            }
+            promise.resolve(list)
+        } catch (e: Throwable) {
+            Log.e(TAG, "listScripts failed", e)
+            promise.reject("E_LIST", e.message ?: e.toString(), e)
+        }
+    }
+
+    @ReactMethod
+    fun readScript(name: String, promise: Promise) {
+        try {
+            val file = paths.scriptFile(name)
+            if (!file.isFile) throw IllegalStateException("no such script: $name")
+            if (file.length() > SuperRunnerPaths.MAX_SCRIPT_BYTES) throw IllegalStateException("$name is larger than 256 KB")
+            promise.resolve(file.readText(Charsets.UTF_8))
+        } catch (e: Throwable) {
+            Log.e(TAG, "readScript failed: $name", e)
+            promise.reject("E_READ", e.message ?: e.toString(), e)
+        }
+    }
+
+    @ReactMethod
+    fun appendLog(name: String, text: String, promise: Promise) {
+        try {
+            val file = paths.logFile(name)
+            file.parentFile?.mkdirs()
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            if (file.exists() && file.length() + bytes.size > SuperRunnerPaths.MAX_LOG_BYTES) {
+                throw IllegalStateException("$name would grow beyond 1 MB")
+            }
+            FileOutputStream(file, true).use { it.write(bytes) }
+            promise.resolve(file.length().toDouble())
+        } catch (e: Throwable) {
+            Log.e(TAG, "appendLog failed: $name", e)
+            promise.reject("E_LOG", e.message ?: e.toString(), e)
+        }
+    }
+
+    /** settings.json's text, or null when there is none yet. */
+    @ReactMethod
+    fun readSettings(promise: Promise) {
+        try {
+            val file = paths.settingsFile()
+            if (!file.isFile) {
+                promise.resolve(null)
+                return
+            }
+            if (file.length() > SuperRunnerPaths.MAX_SETTINGS_BYTES) throw IllegalStateException("settings.json is larger than 64 KB")
+            promise.resolve(file.readText(Charsets.UTF_8))
+        } catch (e: Throwable) {
+            Log.e(TAG, "readSettings failed", e)
+            promise.reject("E_SETTINGS", e.message ?: e.toString(), e)
+        }
+    }
+
+    /** Replaces settings.json with `text`. */
+    @ReactMethod
+    fun writeSettings(text: String, promise: Promise) {
+        try {
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            if (bytes.size > SuperRunnerPaths.MAX_SETTINGS_BYTES) throw IllegalStateException("settings would be larger than 64 KB")
+            paths.root.mkdirs()
+            FileOutputStream(paths.settingsFile(), false).use { it.write(bytes) }
+            promise.resolve(true)
+        } catch (e: Throwable) {
+            Log.e(TAG, "writeSettings failed", e)
+            promise.reject("E_SETTINGS", e.message ?: e.toString(), e)
+        }
+    }
+
+    @ReactMethod
+    fun statNote(path: String, promise: Promise) {
+        try {
+            if (!path.endsWith(".note", ignoreCase = true)) throw SecurityException("not a .note file: $path")
+            val file = File(path)
+            val map = Arguments.createMap()
+            map.putBoolean("exists", file.isFile)
+            map.putDouble("mtimeMs", if (file.isFile) file.lastModified().toDouble() else 0.0)
+            map.putDouble("size", if (file.isFile) file.length().toDouble() else 0.0)
+            promise.resolve(map)
+        } catch (e: Throwable) {
+            Log.e(TAG, "statNote failed: $path", e)
+            promise.reject("E_STAT", e.message ?: e.toString(), e)
+        }
+    }
+}

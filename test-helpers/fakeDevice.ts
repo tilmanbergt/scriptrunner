@@ -1,0 +1,239 @@
+/**
+ * A fake Supernote for the tests: the plugin host's permissions, the open note and its pages, and
+ * SuperRunner's native file module. __mocks__/sn-plugin-lib.ts and jest.setup.js route the SDK and
+ * NativeModules.SuperRunnerFile here. Everything a test needs to arrange or check is on `device`.
+ */
+
+export interface FakeElement {
+  uuid: string;
+  type: number;
+  pageNum?: number;
+  layerNum?: number;
+  numInPage?: number;
+  textBox?: {textContentFull: string; textRect: {left: number; top: number; right: number; bottom: number}} | null;
+  geometry?: unknown;
+  recycle?: () => Promise<void>;
+}
+
+export interface FakeNote {
+  pages: FakeElement[][];
+  width: number;
+  height: number;
+  mtimeMs: number;
+  size: number;
+}
+
+type Grant = 0 | 1;
+type Answer = 0 | 1 | 2;
+const READ = 'plugin.permission.FILE:READ';
+const WRITE = 'plugin.permission.FILE:WRITE';
+
+export const device = {
+  granted: {} as Record<string, Grant>,
+  /** What the dialog answers when asked: 2 always allow, 1 this time, 0 refuse. */
+  answers: {} as Record<string, Answer>,
+  requests: [] as string[],
+  currentPath: null as string | null,
+  currentPage: 0,
+  notes: new Map<string, FakeNote>(),
+  scripts: new Map<string, string>(),
+  logs: new Map<string, string>(),
+  /** Every write that reached a file or a note, in order: what S17 checks. */
+  writes: [] as string[],
+  saves: 0,
+  /** saveCurrentNote touches the file (mtime + 1) when true. */
+  saveTouchesFile: false,
+  pen: {type: 10, color: 0, width: 400},
+  failInsertOnPage: null as number | null,
+  uuid: 0,
+  recycled: [] as string[],
+  jumps: [] as number[],
+  /** EXPORT/SuperRunner/settings.json; null when the file doesn't exist. */
+  settingsText: null as string | null,
+
+  reset(): void {
+    this.granted = {[READ]: 1, [WRITE]: 1};
+    this.answers = {[READ]: 2, [WRITE]: 2};
+    this.requests = [];
+    this.currentPath = null;
+    this.currentPage = 0;
+    this.notes = new Map();
+    this.scripts = new Map();
+    this.logs = new Map();
+    this.writes = [];
+    this.saves = 0;
+    this.saveTouchesFile = false;
+    this.failInsertOnPage = null;
+    this.uuid = 0;
+    this.recycled = [];
+    this.jumps = [];
+    this.settingsText = null;
+  },
+
+  /** A note with `pages` pages; each page gets `textboxes[i]` text boxes and `strokes[i]` strokes. */
+  addNote(path: string, opts: {pages: number; textboxes?: number[]; strokes?: number[]}): FakeNote {
+    const pages: FakeElement[][] = [];
+    for (let p = 0; p < opts.pages; p++) {
+      const els: FakeElement[] = [];
+      for (let i = 0; i < (opts.strokes?.[p] ?? 0); i++) {els.push(this.element(0, p));}
+      for (let i = 0; i < (opts.textboxes?.[p] ?? 0); i++) {
+        const el = this.element(500, p);
+        el.textBox = {textContentFull: `box ${p}.${i}`, textRect: {left: 100, top: 100 + i * 50, right: 400, bottom: 140 + i * 50}};
+        els.push(el);
+      }
+      els.forEach((e, i) => (e.numInPage = i + 1));
+      pages.push(els);
+    }
+    const note = {pages, width: 1404, height: 1872, mtimeMs: 1764410000000, size: 482113};
+    this.notes.set(path, note);
+    return note;
+  },
+
+  open(path: string, page = 0): void {
+    this.currentPath = path;
+    this.currentPage = page;
+  },
+
+  element(type: number, page: number): FakeElement {
+    return {uuid: `u${++this.uuid}`, type, pageNum: page, layerNum: 0, recycle: async () => undefined};
+  },
+
+  /** The file is rewritten (date and size change) without a content change, as a save may do. */
+  touch(path: string): void {
+    const n = this.notes.get(path);
+    if (n) {
+      n.mtimeMs += 1000;
+      n.size += 10;
+    }
+  },
+
+  /** Someone writes a stroke on `page` of `path`. */
+  write(path: string, page: number): void {
+    const n = this.notes.get(path);
+    if (n) {
+      n.pages[page].push(this.element(0, page));
+      this.touch(path);
+    }
+  },
+};
+
+device.reset();
+
+const ok = <T>(result: T) => Promise.resolve({success: true, result});
+const err = (message: string) => Promise.resolve({success: false, error: {code: 1, message}});
+
+function needs(permission: string): string | null {
+  return device.granted[permission] ? null : `Plugin has no ${permission === READ ? 'READ' : 'WRITE'} permission`;
+}
+
+export const fakePluginManager = {
+  init: async () => undefined,
+  registerButton: async () => true,
+  closePluginView: async () => true,
+  hasPermission: async (p: string) => device.granted[p] ?? 0,
+  requestPermission: async (p: string) => {
+    device.requests.push(p);
+    const a = device.answers[p] ?? 0;
+    if (a > 0) {device.granted[p] = 1;}
+    return a;
+  },
+};
+
+export const fakeNativePluginManager = {
+  invalidatePluginView: () => undefined,
+};
+
+export const fakeCommAPI = {
+  getCurrentFilePath: () => ok(device.currentPath ?? ''),
+  getCurrentPageNum: () => ok(device.currentPage),
+  getPenInfo: () => ok(device.pen),
+  createElement: (type: number) => ok(device.element(type, 0)),
+  recycleElement: (uuid: string) => {
+    device.recycled.push(uuid);
+  },
+  jumpToPage: (page: number) => {
+    device.jumps.push(page);
+    device.currentPage = page;
+    return ok(true);
+  },
+  insertPageElements: (elements: FakeElement[], page: number) => {
+    const path = device.currentPath;
+    const note = path ? device.notes.get(path) : null;
+    if (!path || !note) {return err('no open note');}
+    const denied = needs(WRITE);
+    if (denied) {return err(denied);}
+    if (device.failInsertOnPage === page) {return err('insert failed');}
+    note.pages[page].push(...elements);
+    device.writes.push(`note:${path}#${page}`);
+    return ok(true);
+  },
+};
+
+export const fakeFileAPI = {
+  getNoteTotalPageNum: (path: string) => {
+    const n = device.notes.get(path);
+    return n ? ok(n.pages.length) : err('File does not exist.');
+  },
+  getPageSize: (path: string) => {
+    const n = device.notes.get(path);
+    return n ? ok({width: n.width, height: n.height}) : err('File does not exist.');
+  },
+  getElements: (page: number, path: string) => {
+    const denied = needs(READ);
+    if (denied) {return err(denied);}
+    const n = device.notes.get(path);
+    if (!n || !n.pages[page]) {return err('Page does not exist.');}
+    return ok(n.pages[page].map(e => ({...e})));
+  },
+  insertElements: () => err('SuperRunner must not call PluginFileAPI.insertElements'),
+};
+
+export const fakeNoteAPI = {
+  saveCurrentNote: () => {
+    device.saves++;
+    if (device.saveTouchesFile && device.currentPath) {device.touch(device.currentPath);}
+    return ok(true);
+  },
+};
+
+const SCRIPT_NAME = /^[A-Za-z0-9 ._-]{1,80}\.js$/;
+const LOG_NAME = /^\d{4}-\d{2}-\d{2}_\d{4}_[a-z0-9-]{1,60}\.log$/;
+
+export const fakeSuperRunnerFile = {
+  ensureFolders: async () => {
+    if (needs(WRITE)) {throw new Error('no WRITE permission');}
+    return true;
+  },
+  listScripts: async () => {
+    if (needs(READ)) {throw new Error('no READ permission');}
+    return [...device.scripts.entries()].map(([name, src]) => ({name, size: src.length, mtimeMs: 1}));
+  },
+  readScript: async (name: string) => {
+    if (needs(READ)) {throw new Error('no READ permission');}
+    if (!SCRIPT_NAME.test(name)) {throw new Error(`not a script file name SuperRunner accepts: ${name}`);}
+    const src = device.scripts.get(name);
+    if (src === undefined) {throw new Error(`no such script: ${name}`);}
+    return src;
+  },
+  appendLog: async (name: string, text: string) => {
+    if (needs(WRITE)) {throw new Error('no WRITE permission');}
+    if (!LOG_NAME.test(name)) {throw new Error(`not a log file name SuperRunner accepts: ${name}`);}
+    device.logs.set(name, (device.logs.get(name) ?? '') + text);
+    device.writes.push(`log:${name}`);
+    return (device.logs.get(name) ?? '').length;
+  },
+  readSettings: async () => {
+    if (needs(READ)) {throw new Error('no READ permission');}
+    return device.settingsText;
+  },
+  writeSettings: async (text: string) => {
+    if (needs(WRITE)) {throw new Error('no WRITE permission');}
+    device.settingsText = text;
+    device.writes.push('settings');
+    return true;
+  },
+  statNote: async (path: string) => {
+    const n = device.notes.get(path);
+    return n ? {exists: true, mtimeMs: n.mtimeMs, size: n.size} : {exists: false, mtimeMs: 0, size: 0};
+  },
+};

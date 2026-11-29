@@ -1,0 +1,334 @@
+/**
+ * Scenarios of docs/dev/history/technical-design-mvp.md §5 that S1–S4 cover, against the fake
+ * device: S1, S2, S3, S4 (nothing written before Apply), S9, S10, S14, S15, S16, S17, S18, and the
+ * gate W refusals of S6–S8 (the apply engine itself comes with S5–S6).
+ */
+import {device} from '../../test-helpers/fakeDevice';
+import {forgetPermissionGrants} from '../../src/supernote/pluginPermissions';
+import {applyCurrentPlan, discardPlan, getRunState, resetRunForTests, setAllChecked, startRun, toggleChange} from '../../src/runner/runController';
+import {loadSettings, resetSettingsForTests, updateSettings, getSettings} from '../../src/runner/settingsStore';
+import {gateApply} from '../../src/runner/gates';
+import {getPhase, PhaseError, resetWriteLockForTests, setPhase, endApply} from '../../src/supernote/writeLock';
+import {createRectElement, insertPageElements} from '../../src/supernote/noteFileApi';
+import {loadCatalog} from '../../src/runner/scriptCatalog';
+
+const NOTE = '/storage/emulated/0/Note/Work/Meeting.note';
+const OTHER = '/storage/emulated/0/Note/Work/Other.note';
+const READ = 'plugin.permission.FILE:READ';
+const WRITE = 'plugin.permission.FILE:WRITE';
+
+const COUNT = [
+  '// @name Count text boxes',
+  'const { pageCount } = sn.note();',
+  'let n = 0;',
+  'for (let p = 0; p < pageCount; p++) n += (await sn.elements(p, { type: "textbox" })).length;',
+  'sn.log(`${n} text boxes in ${pageCount} pages`);',
+].join('\n');
+
+const FRAME = [
+  '// @name Frame every page',
+  'const { pageCount } = sn.note();',
+  'for (let p = 0; p < pageCount; p++) sn.plan.addRect(p, { x: 20, y: 20, w: 100, h: 100 });',
+].join('\n');
+
+function lines(): string[] {
+  return (getRunState()?.log.lines ?? []).map(l => `${l.kind} ${l.text}`);
+}
+
+function noteSnapshot(path: string) {
+  const n = device.notes.get(path)!;
+  return {mtimeMs: n.mtimeMs, size: n.size, counts: n.pages.map(p => p.length)};
+}
+
+beforeEach(() => {
+  device.reset();
+  forgetPermissionGrants();
+  resetRunForTests();
+  resetWriteLockForTests();
+  resetSettingsForTests();
+  device.addNote(NOTE, {pages: 3, textboxes: [2, 0, 3], strokes: [5, 1, 0]});
+  device.addNote(OTHER, {pages: 1});
+  device.open(NOTE, 1);
+  device.scripts.set('count-text-boxes.js', COUNT);
+  device.scripts.set('frame-every-page.js', FRAME);
+});
+
+test('S1 read refused: no script code runs, no log file', async () => {
+  device.granted[READ] = 0;
+  device.answers[READ] = 0;
+  device.scripts.set('spy.js', 'sn.log("ran");');
+  await startRun('spy.js');
+  expect(getRunState()?.status).toBe('refused');
+  expect(getRunState()?.message).toMatch(/Reading isn't allowed/);
+  expect(lines()).not.toContain('log ran');
+  expect(device.logs.size).toBe(0);
+  expect(getPhase()).toBe('idle');
+});
+
+test('S2 write refused at Run: the script runs, the log stays in memory', async () => {
+  device.granted[WRITE] = 0;
+  device.answers[WRITE] = 0;
+  await startRun('count-text-boxes.js');
+  expect(getRunState()?.status).toBe('done');
+  expect(lines()).toContain('log 5 text boxes in 3 pages');
+  expect(getRunState()?.log.saveState).toBe('not allowed');
+  expect(device.logs.size).toBe(0);
+});
+
+test('S3 log saved with header, start, output and end', async () => {
+  await startRun('count-text-boxes.js');
+  const [name, text] = [...device.logs.entries()][0];
+  expect(name).toMatch(/^\d{4}-\d{2}-\d{2}_\d{4}_count-text-boxes\.log$/);
+  expect(text).toMatch(/^# SuperRunner run log\nscript: count-text-boxes\.js \(sha256 [0-9a-f]{12}…\) {2}note: Note\/Work\/Meeting\.note\n/);
+  expect(text).toMatch(/fingerprint: mtime 1764410000000 size 482113 pages 3/);
+  expect(text).toMatch(/start Meeting\.note · page 2 of 3/);
+  expect(text).toMatch(/5 text boxes in 3 pages/);
+  expect(text).toMatch(/no changes proposed/);
+  expect(text).toMatch(/end \d+\.\d s/);
+  expect(getRunState()?.log.saveState).toBe('saved');
+});
+
+test('S4 + S17: a planning run writes nothing but its log', async () => {
+  const before = noteSnapshot(NOTE);
+  await startRun('frame-every-page.js');
+  const s = getRunState()!;
+  expect(s.status).toBe('done');
+  expect(s.plan?.changes).toHaveLength(3);
+  expect(s.plan?.changes[0]).toMatchObject({page: 0, rect: {x: 20, y: 20, w: 100, h: 100}, line: 3, checked: true});
+  expect(noteSnapshot(NOTE)).toEqual(before);
+  expect(device.writes.every(w => w.startsWith('log:'))).toBe(true);
+  expect(getPhase()).toBe('review');
+});
+
+test('S9 an out-of-range change stops the run at its line, no plan kept', async () => {
+  device.scripts.set('bad-page.js', 'sn.log("before");\nsn.plan.addRect(99, { x: 1, y: 1, w: 1, h: 1 });');
+  await startRun('bad-page.js');
+  const s = getRunState()!;
+  expect(s.status).toBe('failed');
+  expect(s.message).toMatch(/line 2: .*page 99 doesn't exist/);
+  expect(s.plan).toBeNull();
+  expect([...device.logs.values()][0]).toMatch(/page 99 doesn't exist/);
+  expect(getPhase()).toBe('idle');
+});
+
+test('S10 a script error names line 4', async () => {
+  device.scripts.set('throws.js', '// @name Throws\nconst a = 1;\nsn.log(a);\nthrow new Error("nope");');
+  await startRun('throws.js');
+  expect(getRunState()?.message).toBe('Error on line 4: Error: nope');
+});
+
+test('S11 a runaway script is stopped by the budget, no plan kept', async () => {
+  device.scripts.set('spin.js', 'sn.plan.addRect(0, { x: 1, y: 1, w: 1, h: 1 });\nwhile (true) {}');
+  await startRun('spin.js', {budgetMs: 300});
+  const s = getRunState()!;
+  expect(s.status).toBe('failed');
+  expect(s.message).toMatch(/took too long/);
+  expect(s.plan).toBeNull();
+});
+
+test('S14 opened from a PDF: explains, reads nothing', async () => {
+  device.open('/storage/emulated/0/Document/Book.pdf');
+  await startRun('count-text-boxes.js');
+  expect(getRunState()?.status).toBe('refused');
+  expect(getRunState()?.message).toMatch(/works on notes/);
+  expect(device.logs.size).toBe(0);
+});
+
+test('scripts read only the bound note and existing pages', async () => {
+  device.scripts.set('page-out.js', 'await sn.elements(5);');
+  await startRun('page-out.js');
+  expect(getRunState()?.message).toMatch(/line 1: .*page 5 doesn't exist/);
+  device.scripts.set('type.js', 'await sn.elements(0, { type: "doodle" });');
+  await startRun('type.js');
+  expect(getRunState()?.message).toMatch(/unknown type doodle/);
+});
+
+test('the sn object is frozen and has no write function', async () => {
+  device.scripts.set('poke.js', 'try { sn.plan.write = 1; } catch (e) { sn.log("frozen"); }\nreturn Object.keys(sn).join(",") + "|" + Object.keys(sn.plan).join(",");');
+  await startRun('poke.js');
+  expect(lines()).toContain('log frozen');
+  expect(lines()).toContain('info result: "note,elements,log,plan|addRect"');
+});
+
+describe('S15/S16/S18 phase lock and tickets', () => {
+  test('S15 no note write while running or in review', async () => {
+    for (const p of ['running', 'review', 'idle'] as const) {
+      setPhase(p);
+      const el = await createRectElement(0, {x: 1, y: 1, w: 1, h: 1}, device.pen);
+      await expect(insertPageElements(undefined as never, NOTE, 0, [el])).rejects.toThrow(PhaseError);
+    }
+    expect(device.writes).toEqual([]);
+  });
+
+  test('S16 a ticket works only for its own note and only while live; S18 released afterwards', async () => {
+    await startRun('frame-every-page.js');
+    const s = getRunState()!;
+    const granted = await gateApply(s.plan!, s.scope!);
+    expect(granted.ok).toBe(true);
+    if (!granted.ok) {return;}
+    const el = await createRectElement(0, {x: 1, y: 1, w: 1, h: 1}, device.pen);
+    await expect(insertPageElements(granted.ticket, OTHER, 0, [el])).rejects.toThrow(/may only write/);
+    const forged = {...granted.ticket};
+    await expect(insertPageElements(forged, NOTE, 0, [el])).rejects.toThrow(/write ticket/);
+    await insertPageElements(granted.ticket, NOTE, 0, [el]);
+    expect(device.writes.filter(w => w.startsWith('note:'))).toEqual([`note:${NOTE}#0`]);
+    endApply(granted.ticket);
+    expect(getPhase()).toBe('idle');
+    await expect(insertPageElements(granted.ticket, NOTE, 0, [el])).rejects.toThrow(PhaseError);
+  });
+});
+
+describe('gate W refusals (S6–S8)', () => {
+  async function planned() {
+    await startRun('frame-every-page.js');
+    return getRunState()!;
+  }
+
+  test('S6 write refused at Apply: nothing applied, plan kept', async () => {
+    const s = await planned();
+    device.granted[WRITE] = 0;
+    device.answers[WRITE] = 0;
+    forgetPermissionGrants();
+    const r = await gateApply(s.plan!, s.scope!);
+    expect(r).toMatchObject({ok: false, reason: 'write', plan: 'keep'});
+    expect(getPhase()).toBe('review');
+  });
+
+  test('S7 note changed since the plan: refused, plan dropped, the message says what changed', async () => {
+    const s = await planned();
+    device.write(NOTE, 1);
+    const r = await gateApply(s.plan!, s.scope!);
+    expect(r).toMatchObject({ok: false, reason: 'changed', plan: 'drop'});
+    expect(r.ok ? '' : r.message).toMatch(/page 2 has 2 elements now, 1 before/);
+  });
+
+  test('S7b the file rewritten without a content change (a save): not refused', async () => {
+    const s = await planned();
+    device.touch(NOTE);
+    device.saveTouchesFile = true;
+    const r = await gateApply(s.plan!, s.scope!);
+    expect(r.ok).toBe(true);
+    if (r.ok) {endApply(r.ticket);}
+  });
+
+  test('S8 another note open: refused with the note to open, plan kept', async () => {
+    const s = await planned();
+    device.open(OTHER);
+    const r = await gateApply(s.plan!, s.scope!);
+    expect(r).toMatchObject({ok: false, reason: 'other-note', plan: 'keep', message: 'Open Meeting.note to apply these changes.'});
+  });
+});
+
+test('the catalog lists scripts with names and flags broken ones', async () => {
+  device.scripts.set('broken.js', 'sn.log(1);\nconst = ;');
+  const c = await loadCatalog();
+  expect(c.ok).toBe(true);
+  if (!c.ok) {return;}
+  expect(c.scripts.map(s => [s.file, s.name, s.problem === null])).toEqual([
+    ['broken.js', 'Broken', false],
+    ['count-text-boxes.js', 'Count text boxes', true],
+    ['frame-every-page.js', 'Frame every page', true],
+  ]);
+  expect(c.scripts[0].problem).toMatch(/^line 2:/);
+});
+
+describe('review and Apply (S5, S13, S18)', () => {
+  test('S5 only the checked changes are applied; the log says which were skipped', async () => {
+    await startRun('frame-every-page.js');
+    expect(getPhase()).toBe('review');
+    toggleChange(2); // page 2 (index 1)
+    await applyCurrentPlan();
+    const st = getRunState()!;
+    expect(st.applied).toMatchObject({applied: 2, skipped: 1, failed: 0, notApplied: 0, firstPage: 0});
+    expect(st.applied!.results).toEqual({1: 'applied', 2: 'skipped', 3: 'applied'});
+    expect(noteSnapshot(NOTE).counts).toEqual([8, 1, 4]);
+    expect(lines()).toContain('apply 2 of 3 (p. 2 skipped by you)');
+    expect(lines()).toContain('apply applied 2, failed 0');
+    expect(getPhase()).toBe('idle'); // S18: ticket released
+    expect(device.recycled.length).toBe(2);
+    expect([...device.logs.values()][0]).toMatch(/✓ p\. 1 addRect 20,20 100×100/);
+  });
+
+  test('a changed note: Apply refused, plan dropped, nothing written', async () => {
+    await startRun('frame-every-page.js');
+    device.write(NOTE, 0);
+    await applyCurrentPlan();
+    const st = getRunState()!;
+    expect(st.plan).toBeNull();
+    expect(st.applyMessage).toMatch(/page 1 has 8 elements now, 7 before/);
+    expect(device.writes.filter(w => w.startsWith('note:'))).toEqual([]);
+    expect(getPhase()).toBe('idle');
+  });
+
+  test('a change on a page the person unchecked does not block Apply', async () => {
+    await startRun('frame-every-page.js');
+    toggleChange(2);
+    device.write(NOTE, 1);
+    await applyCurrentPlan();
+    expect(getRunState()!.applied).toMatchObject({applied: 2, skipped: 1});
+  });
+
+  test('S13 a page fails: later pages are not applied, earlier ones stay', async () => {
+    await startRun('frame-every-page.js');
+    device.failInsertOnPage = 1;
+    await applyCurrentPlan();
+    const st = getRunState()!;
+    expect(st.applied!.results).toEqual({1: 'applied', 2: 'failed', 3: 'not applied'});
+    expect(st.applied!.error).toMatch(/insert failed/);
+    expect(noteSnapshot(NOTE).counts).toEqual([8, 1, 3]);
+    expect(lines()).toContain('error applied 1, failed 1, not applied 1');
+    expect(getPhase()).toBe('idle');
+  });
+
+  test('none checked: nothing to apply; select all brings them back', async () => {
+    await startRun('frame-every-page.js');
+    setAllChecked(false);
+    expect(getRunState()!.plan!.changes.every(c => !c.checked)).toBe(true);
+    setAllChecked(true);
+    expect(getRunState()!.plan!.changes.every(c => c.checked)).toBe(true);
+  });
+
+  test('Discard drops the plan and writes nothing to the note', async () => {
+    await startRun('frame-every-page.js');
+    await discardPlan();
+    expect(getRunState()!.plan).toBeNull();
+    expect(getPhase()).toBe('idle');
+    expect(lines()).toContain('info plan discarded, nothing changed');
+    expect(device.writes.filter(w => w.startsWith('note:'))).toEqual([]);
+  });
+});
+
+describe('tracing, progress and settings', () => {
+  test('trace off: no trace lines; progress counts the pages read', async () => {
+    await startRun('count-text-boxes.js');
+    expect(lines().filter(l => l.startsWith('trace'))).toEqual([]);
+    expect(getRunState()!.progress).toMatchObject({reads: 3, pagesRead: 3, lastPage: 2});
+  });
+
+  test('trace on: every sn call is in the log with its result', async () => {
+    device.settingsText = '{"traceSnCalls": true}';
+    await loadSettings();
+    await startRun('frame-every-page.js');
+    const traces = lines().filter(l => l.startsWith('trace'));
+    expect(traces[0]).toMatch(/^trace line 2 sn\.note\(\) → /);
+    expect(traces.filter(l => /sn\.plan\.addRect\(/.test(l))).toHaveLength(3);
+    expect(lines().find(l => l.startsWith('start'))).toMatch(/tracing sn calls/);
+  });
+
+  test('trace on: reads are traced with element counts and time', async () => {
+    await updateSettings({traceSnCalls: true});
+    await startRun('count-text-boxes.js');
+    const reads = lines().filter(l => /^trace .*sn\.elements\(/.test(l));
+    expect(reads).toHaveLength(3);
+    expect(reads[0]).toMatch(/→ 2 elements · \d+ ms$/);
+  });
+
+  test('the setting is saved to settings.json; without write it holds in memory and says so', async () => {
+    await updateSettings({traceSnCalls: true});
+    expect(JSON.parse(device.settingsText!)).toEqual({traceSnCalls: true});
+    device.granted[WRITE] = 0;
+    const saved = await updateSettings({traceSnCalls: false});
+    expect(saved).toBe(false);
+    expect(getSettings().traceSnCalls).toBe(false);
+  });
+});
