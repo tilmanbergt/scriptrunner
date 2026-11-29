@@ -84,6 +84,8 @@ read and change keywords in `Note/SR-Test` (or the test folder used above). Open
 | 33 | **Reset to defaults** | Values back to the header's defaults, picker back at the open note's folder | PA17 |
 | 34 | Edit the script on the PC (add a comment line), Reload is NOT tapped, Run in the open form | "The script changed since you filled in its settings. Check them and run again." | §12.4 |
 | 35 | Narrow the policy so the test folder isn't allowed, Run… | The folder field shows "Not allowed: …"; Run off; no run starts | PA6 |
+| 36 | **Find pages with a keyword**: keyword `GTD`, limit 1 | Number field with − / +; one result row; log "Stopped at 1 results." | PA10 |
+| 37 | **Copy keywords from another note**: pick a note in the test folder (note picker shows only .note files), page 1 | Proposes the keywords the open note's page 1 doesn't have; picking the open note itself → "Pick another note than the open one." | PA10 |
 
 ## Also note
 

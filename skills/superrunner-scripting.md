@@ -168,7 +168,9 @@ Fine: `let`/`const` (but see pitfalls.md about `let` in loops), arrow functions,
 
 In `examples/`, each a working script:
 
+- [copy-keywords-params.js](#copy-keywords-params.js) - Adds the keywords of a note you pick to the open note, on the page you choose. Keywords that page already has are skipped.
 - [count-text-boxes.js](#count-text-boxes.js) - Counts the text boxes in this note. Reads only.
+- [find-keyword-pages-params.js](#find-keyword-pages-params.js) - Lists the pages in a folder that carry a keyword (case and spacing don't matter). Tap a result to go to the page. Changes nothing.
 - [find-pages-std.js](#find-pages-std.js) - Finds pages by keyword and date keyword, using the std library. Changes nothing.
 - [find-pages.js](#find-pages.js) - Finds pages by keyword, date keyword, five-star and file date. Changes nothing.
 - [frame-every-page.js](#frame-every-page.js) - Proposes a small rectangle in the top left corner of every page.
@@ -431,6 +433,9 @@ when the run ends without an error. Good for indexes and lists the person wants 
 - **`let` in loops.** Hermes lists block scoping as unfinished. Don't rely on each loop pass having its
   own `let` variable when you create functions inside a loop (`for (let i …) fns.push(() => i)`): pass
   the value as an argument or use `array.map` instead.
+- **`await` every read and every async `std` call** (`std.find`, `std.ensureKeyword`, `std.ensureNoKeyword`,
+  `std.renameKeywords`, `note.keywords()`, `file.text()`). A call without `await` may still be running when the
+  script ends; SuperRunner then stops it, and what it would have planned is lost.
 - **Settings (`@param`).** A folder setting's rights include its subfolders; a `deep` switch only narrows
   what the script itself reads (`sn.notes({folder, recursive: deep})`). `sn.params` is fixed for the run.
   Read a file with `await sn.params.f.text()` (at most 1 MB) and parse it with `std.parseCsv` / `std.parseJson`.
@@ -506,6 +511,37 @@ tool for finding out what a script did.
 
 # Examples
 
+## copy-keywords-params.js
+
+```js
+// @name    Copy keywords from another note
+// @desc    Adds the keywords of a note you pick to the open note, on the page you choose. Keywords that page already has are skipped.
+// @read    param:source
+// @change  keywords
+// @use     std
+// @param   source note   "Copy keywords from"
+// @param   page   number "Add them to page" default:1 min:1
+// @param   only   text   "Only keywords containing" optional
+
+const std = sn.use('std');
+const { source, page, only } = sn.params;
+const target = sn.note();
+
+if (source.path === target.path) throw new Error('Pick another note than the open one.');
+if (page > target.pageCount) throw new Error(`${target.name} has ${target.pageCount} pages: pick a page from 1 to ${target.pageCount}.`);
+
+const seen = new Set();
+for (const { text } of await source.keywords()) {
+  const key = std.kw.norm(text);
+  if (only && !key.includes(std.kw.norm(only))) continue;
+  if (seen.has(key)) continue;
+  seen.add(key);
+  await std.ensureKeyword(target, page, text, `from ${source.name}`);
+}
+
+sn.log(`${seen.size} keywords from ${source.name}.`);
+```
+
 ## count-text-boxes.js
 
 ```js
@@ -518,6 +554,34 @@ for (let p = 1; p <= pageCount; p++) {
   n += (await sn.elements(p, { type: 'textbox' })).length;
 }
 sn.log(`${n} text boxes in ${pageCount} pages`);
+```
+
+## find-keyword-pages-params.js
+
+```js
+// @name    Find pages with a keyword
+// @desc    Lists the pages in a folder that carry a keyword (case and spacing don't matter). Tap a result to go to the page. Changes nothing.
+// @read    param:folder
+// @use     std
+// @param   keyword text   "Keyword"
+// @param   folder  folder "Folder to search" default:current-folder
+// @param   limit   number "At most this many results" default:50 min:1 max:2000 step:10
+
+const std = sn.use('std');
+const { keyword, folder, limit } = sn.params;
+let found = 0;
+
+for (const note of await sn.notes({ folder })) {
+  for (const { page, text } of await note.keywords()) {
+    if (!std.kw.same(text, keyword)) continue;
+    sn.report.add({ note, page, text: `${note.name} · p. ${page}` });
+    found++;
+    if (found >= limit) break;
+  }
+  if (found >= limit) break;
+}
+
+sn.log(found >= limit ? `Stopped at ${limit} results.` : `${found} pages with "${keyword}".`);
 ```
 
 ## find-pages-std.js

@@ -32,6 +32,9 @@
 - **`let` in loops.** Hermes lists block scoping as unfinished. Don't rely on each loop pass having its
   own `let` variable when you create functions inside a loop (`for (let i …) fns.push(() => i)`): pass
   the value as an argument or use `array.map` instead.
+- **`await` every read and every async `std` call** (`std.find`, `std.ensureKeyword`, `std.ensureNoKeyword`,
+  `std.renameKeywords`, `note.keywords()`, `file.text()`). A call without `await` may still be running when the
+  script ends; SuperRunner then stops it, and what it would have planned is lost.
 - **Settings (`@param`).** A folder setting's rights include its subfolders; a `deep` switch only narrows
   what the script itself reads (`sn.notes({folder, recursive: deep})`). `sn.params` is fixed for the run.
   Read a file with `await sn.params.f.text()` (at most 1 MB) and parse it with `std.parseCsv` / `std.parseJson`.

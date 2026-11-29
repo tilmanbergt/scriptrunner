@@ -246,3 +246,20 @@ test('std.parseCsv and parseJson name the line of a broken file', async () => {
   await startRun('bad.js', {input: {values: {f: 'EXPORT/SuperRunner/Data/keyword-map.csv'}}});
   expect(getRunState()!.message).toMatch(/parseCsv: line 1 of the CSV: a quote "…" isn't closed/);
 });
+
+test('the number and note examples: a result limit, and keywords copied from a picked note', async () => {
+  const {readFileSync} = require('fs') as typeof import('fs');
+  const ex = (f: string) => readFileSync(`${__dirname}/../../examples/scripts/${f}`, 'utf8');
+  device.scripts.set('find.js', ex('find-keyword-pages-params.js'));
+  await startRun('find.js', {input: {values: {keyword: 'GTD', folder: 'Note/Work', limit: 1}}});
+  expect(getRunState()!.results!.rows.filter(r => 'page' in r)).toHaveLength(1);
+  expect(lines()).toContain('log Stopped at 1 results.');
+
+  device.scripts.set('copy.js', ex('copy-keywords-params.js'));
+  await startRun('copy.js', {input: {values: {source: 'Note/Work/Plan.note', page: 2, only: ''}}});
+  expect(getRunState()!.plan!.changes.map(c => (c.kind === 'addKeyword' ? `p. ${c.page + 1} ${c.text}` : c.kind))).toEqual(['p. 2 gtd']);
+  await startRun('copy.js', {input: {values: {source: 'Note/Work/Meeting.note', page: 1, only: ''}}});
+  expect(getRunState()!.message).toMatch(/Pick another note than the open one/);
+  await startRun('copy.js', {input: {values: {source: 'Note/Home/List.note', page: 1, only: ''}}});
+  expect(getRunState()!.message).toMatch(/^"Copy keywords from": Not allowed: reads Note\/Home\/List.note/);
+});

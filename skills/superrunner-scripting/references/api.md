@@ -81,7 +81,9 @@ Fine: `let`/`const` (but see pitfalls.md about `let` in loops), arrow functions,
 
 In `examples/`, each a working script:
 
+- [copy-keywords-params.js](../examples/copy-keywords-params.js) - Adds the keywords of a note you pick to the open note, on the page you choose. Keywords that page already has are skipped.
 - [count-text-boxes.js](../examples/count-text-boxes.js) - Counts the text boxes in this note. Reads only.
+- [find-keyword-pages-params.js](../examples/find-keyword-pages-params.js) - Lists the pages in a folder that carry a keyword (case and spacing don't matter). Tap a result to go to the page. Changes nothing.
 - [find-pages-std.js](../examples/find-pages-std.js) - Finds pages by keyword and date keyword, using the std library. Changes nothing.
 - [find-pages.js](../examples/find-pages.js) - Finds pages by keyword, date keyword, five-star and file date. Changes nothing.
 - [frame-every-page.js](../examples/frame-every-page.js) - Proposes a small rectangle in the top left corner of every page.

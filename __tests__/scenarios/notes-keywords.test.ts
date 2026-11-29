@@ -409,6 +409,8 @@ describe('examples/scripts run on the fake device', () => {
     'standardize-keywords-std.js': {status: 'done'},
     'keywords-from-path.js': {status: 'done'},
     'remove-keywords.js': {status: 'done', changes: 0},
+    'find-keyword-pages-params.js': {status: 'done', input: {values: {keyword: 'PROJ-X ', folder: 'Note/Work', limit: 50}}},
+    'copy-keywords-params.js': {status: 'done', changes: 4, input: {values: {source: 'Note/Work/Kunde A/2026-11-12 Kickoff.note', page: 1, only: ''}}},
     'standardize-keywords-params.js': {
       status: 'done',
       changes: 2,
