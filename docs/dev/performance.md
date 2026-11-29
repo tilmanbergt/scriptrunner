@@ -53,9 +53,11 @@ Log: `2026-11-29_1704_keyword-index.log`, 3 minutes after the second run, same o
 5. **Rule of thumb, final for now:** ~0.09 s per note, **~55 s for 625 notes**, of which ~14 s are page
    counts and ~8.5 s one outlier note.
 
-**Follow-up (proposed):** throttle the screen while a script runs: re-render the Last run head and the Log
-tab at most about twice a second, and render only the visible page of the Log. Expected: the ~11 s Log-tab
-penalty gone.
+**Follow-up (built 2026-11-29):** the screen was already redrawn at most every 500 ms, but each redraw
+paged the **whole** log again (row heights of every line, formatting each one), so the work per redraw
+grew with the log. Now, while a script runs, the Log tab pages only the newest 40 lines and row heights
+are computed once per line; the whole log is paged once when the run ends. To measure: run 4's setup
+again (tracing, Log tab open); expected about the 3rd run's time.
 
 ## 2026-11-29, second run: keyword-index.js without tracing
 

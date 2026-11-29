@@ -58,9 +58,24 @@ const RUNNING_TICK_MS = 1000;
 const DETAILS_WIDTH = 300;
 const LOG_CHARS_PER_LINE = 95;
 
+/**
+ * While a script runs, the Log tab shows only its newest lines: paging the whole log on every redraw
+ * grows with the log and slowed a 625-note run by ~11 s (docs/dev/performance.md, run 4). The whole
+ * log is paged once the run has ended.
+ */
+const LIVE_LOG_LINES = 40;
+
+/** Row heights per line, computed once (a line never changes). */
+const logHeights = new WeakMap<RunLogLine, number>();
+
 function logRowHeight(line: RunLogLine): number {
-  const chars = formatRunLogLine(line).length;
-  return 24 + Math.max(0, Math.ceil(chars / LOG_CHARS_PER_LINE) - 1) * 19;
+  let h = logHeights.get(line);
+  if (h === undefined) {
+    const chars = formatRunLogLine(line).length;
+    h = 24 + Math.max(0, Math.ceil(chars / LOG_CHARS_PER_LINE) - 1) * 19;
+    logHeights.set(line, h);
+  }
+  return h;
 }
 
 /** Re-renders on run changes, but at most every SCREEN_FLUSH_MS, each time with an e-ink refresh. */
@@ -201,6 +216,7 @@ export default function LastRunScreen({onRunAgain, onDone, onShowNote, onOpenSet
 
   const running = run.status === 'starting' || run.status === 'running';
   const lines = run.log.lines;
+  const logRows = running ? lines.slice(-LIVE_LOG_LINES) : lines;
   const plan = run.plan;
   const applied = run.applied;
   const reviewing = !!plan && !applied;
@@ -310,11 +326,15 @@ export default function LastRunScreen({onRunAgain, onDone, onShowNote, onOpenSet
           />
         ) : tab === 'log' ? (
           <PagedSection<RunLogLine>
-            header={run.log.saveState === 'saved' ? `Saved: ${displayPath(LOGS_FOLDER)}/${run.log.fileName}` : 'Log'}
-            rows={lines}
+            header={
+              running && lines.length > LIVE_LOG_LINES
+                ? `Log: newest ${LIVE_LOG_LINES} of ${lines.length} lines (all of them when the run ends)`
+                : run.log.saveState === 'saved' ? `Saved: ${displayPath(LOGS_FOLDER)}/${run.log.fileName}` : 'Log'
+            }
+            rows={logRows}
             rowHeight={logRowHeight}
-            resetKey={run.runId}
-            jumpTo={{key: `${run.runId}:${lines.length}`, index: Math.max(0, lines.length - 1)}}
+            resetKey={`${run.runId}:${running ? 'live' : 'all'}`}
+            jumpTo={{key: `${run.runId}:${lines.length}`, index: Math.max(0, logRows.length - 1)}}
             heightKey="lastRun:log"
             renderRow={l => (
               <Text style={[styles.logLine, l.kind === 'error' && styles.bold, l.kind === 'trace' && styles.trace]}>{formatRunLogLine(l)}</Text>

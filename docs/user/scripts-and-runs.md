@@ -23,7 +23,8 @@ After the run, Last run has three tabs:
 
 - **Changes**: what the script proposes. Nothing has changed yet.
 - **Results**: what the script found, one row per finding. **Go to p. N** opens the note at that page.
-- **Log**: everything the run did, also saved in `EXPORT/SuperRunner/Logs/`.
+- **Log**: everything the run did, also saved in `EXPORT/SuperRunner/Logs/`. While a script runs, it
+  shows only the newest lines, so watching doesn't slow the run; the whole log appears when it ends.
 
 ## Reviewing and applying
 

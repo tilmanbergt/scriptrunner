@@ -45,6 +45,8 @@
 - Protected (encrypted) notes are left out of folder reads, named once in the log, and never read or
   changed. A run on a protected open note doesn't start; a note protected between Run and Apply stops
   the apply before anything is written.
+- While a script runs, the Log tab shows its newest 40 lines; the whole log appears when the run ends.
+  Watching the log no longer slows long runs (~11 s on 625 notes).
 - The Scripts tab shows a script's whole description above its code; a long description may take
   several `// @desc` lines.
 - **AI skill** `skills/superrunner-scripting/` (and one-file `skills/superrunner-scripting.md`), generated

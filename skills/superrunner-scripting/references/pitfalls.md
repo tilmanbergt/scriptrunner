@@ -5,8 +5,9 @@
   SuperRunner 0.1 (`sn.version` 1) counted from 0; a 0-based loop now fails with "page 0 doesn't exist".
 - **Time.** A script stops after its time limit (Settings → Time limit, default 5 minutes). Reading notes
   doesn't count; loops, string work and waiting do. Cancel stops it any time.
-- **Reading many notes.** A folder run reads about 0.1 s per note for keywords, titles and stars (they are
-  read once per run and cached). `elements()` reads one page at a time and is not cached: across hundreds
+- **Reading many notes.** Listing a folder and reading keywords takes about 0.13 s per note (about 80 s
+  for 600 notes; a few large notes take several seconds each). Keywords, titles and stars are read once per
+  run and cached. Name the narrowest folder the task allows. `elements()` reads one page at a time and is not cached: across hundreds
   of notes, use keywords, titles and stars, and read elements only where needed.
 - **The plan isn't visible to the script.** `sn.plan.*` only records; `note.keywords()` keeps returning
   what is in the file. Keep your own list if later decisions depend on earlier plans (see
