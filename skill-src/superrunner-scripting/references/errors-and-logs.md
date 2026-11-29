@@ -16,6 +16,12 @@
 | `line 21: classes aren't supported on the Supernote; use functions and plain objects instead` | `class` syntax; the device's engine can't compile it | Use functions that return plain objects |
 | `line 4: Promise = …: scripts can't change globals; declare your own variable with let or const` | Assigning to a global the script didn't declare | Declare the variable with `let`/`const` |
 | `line 3: @add: write // @change …` | A header word from an old draft | Use the grammar in header-and-rights.md |
+| `line 4: @param: "choice" isn't a parameter type: use text, number, bool, folder, note, file` | A `@param` line SuperRunner can't use (also: label not in quotes, an option the type doesn't have) | Fix the line it names; see header-and-rights.md |
+| `line 2: @read: param:folder names no // @param line` | A `param:` place without its setting | Add the `@param` line or fix the name |
+| `"Notes to scan": Not allowed: reads Note/Home, but SuperRunner allows reading only in Note/Work.` | The value picked for a setting is outside Settings → What scripts may do | Pick something allowed, or ask the person to allow it |
+| `The script changed since you filled in its settings. Check them and run again.` | The script file changed between Run… and Run | Run… again |
+| `text: EXPORT/x.csv isn't a file this script may read` | `file.text()` on a file setting not named in `@read` | Add `param:<name>` to `@read` |
+| `parseCsv: line 3 of the CSV: a quote "…" isn't closed` | A broken data file | Fix the file in EXPORT/SuperRunner/Data |
 | `Error on line 12: ScriptCallError: sn.notes: this script may not read Note/Home (add // @read folder:Note/Home to its header)` | The script read outside its declared places | Add the line it names, or read a declared folder |
 | `… page 0 doesn't exist: pages are 1 to 3` | A 0-based page | Count pages from 1 |
 | `line 7: sn.plan.renameKeyword: there is no keyword "gtd " on p. 2 of Note/Work/Plan.note (keywords there: "GTD", "Projekt-X")` | Rename/remove of a keyword that isn't there exactly | Use the exact text from `note.keywords()` |
@@ -37,7 +43,8 @@ A run log looks roughly like this:
 ```
 start Meeting.note · page 1 of 3
 policy: sha256 3f2a…  read current · change elements current · delete none · output own
-declared: read folder:Note/Work · change keywords folder:Note/Work
+params: source=Note/Work · deep=true · mapping=EXPORT/SuperRunner/Data/map.csv
+declared: read folder:Note/Work (param source), file:EXPORT/SuperRunner/Data/map.csv (param mapping, Data) · change keywords folder:Note/Work (param source)
 uses: std 0.1.0 (bundled, sha256 77ab…)
 isolation: checked
 log 12 pages found

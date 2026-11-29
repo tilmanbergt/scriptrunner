@@ -3,6 +3,7 @@
  * header, the source, and whether the script would even start (syntax and rewrite checked up
  * front, so a broken script shows "● error" in the list instead of failing at Run).
  */
+import {ParamDef, parseParams} from '../domain/params';
 import {Rights} from '../domain/rights';
 import {fallbackName, parseRights, parseScriptHeader, parseUses} from '../domain/scriptHeader';
 import {ensureFolders, listScripts, PermissionMissing, readScript} from '../supernote/superRunnerFile';
@@ -25,6 +26,8 @@ export interface ScriptEntry {
   rights: Rights | null;
   /** sha256 of the source (null when unreadable). */
   sha256: string | null;
+  /** The script's `// @param` lines; empty without any (or when the header is broken). */
+  params: ParamDef[];
 }
 
 export type CatalogResult =
@@ -52,9 +55,12 @@ export async function loadCatalog(): Promise<CatalogResult> {
       }
       const header = source ? parseScriptHeader(source) : null;
       let rights: Rights | null = null;
+      let params: ParamDef[] = [];
       if (header) {
         const r = parseRights(header);
         if (r.ok) {rights = r.rights;} else if (!problem) {problem = `line ${r.line}: ${r.error}`;}
+        const pr = parseParams(header);
+        if (pr.ok) {params = pr.defs;} else if (!problem) {problem = `line ${pr.line}: ${pr.error}`;}
         const u = parseUses(header);
         if (!u.ok) {
           if (!problem) {problem = `line ${u.line}: ${u.error}`;}
@@ -73,6 +79,7 @@ export async function loadCatalog(): Promise<CatalogResult> {
         problem,
         rights,
         sha256: source === null ? null : sha256Hex(source),
+        params,
       });
     }
     return {ok: true, scripts, foldersReady};

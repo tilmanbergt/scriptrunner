@@ -15,6 +15,9 @@
  *   sn.plan.addRect(page, {x,y,w,h}, {why})      (current note)
  *   sn.plan.addKeyword(note, page, text, {why}) / renameKeyword(note, page, old, new, {why}) / removeKeyword(note, page, text, {why})
  *   sn.use(name)                                 → a library's exports (needs // @use name)
+ *   sn.params                                    → the values of the script's // @param lines (frozen):
+ *                                                  text, number, bool as they are; folder a path string;
+ *                                                  note a note handle; file a file handle {name, path, folder, text()}
  *
  * Reads run with the run's clock stopped (scriptClock.ts), so reading notes doesn't use up the
  * script's time; whole-note reads are cached per run (readCache.ts). With "Trace sn calls" on, every
@@ -24,7 +27,8 @@ import {PageSize, pageProblem} from '../domain/plan';
 import {normaliseFolder, placeCoversFolder, impliedReads, storageRelative} from '../domain/rights';
 import {mayRead, readProblem, ResolvedScope} from '../domain/scope';
 import {formatLogValue} from '../domain/runLogFormat';
-import {MAX_LISTED_NOTES, SN_API_LEVEL} from '../domain/limits';
+import {MAX_LISTED_NOTES, MAX_PARAM_FILE_BYTES, SN_API_LEVEL} from '../domain/limits';
+import {ParamDef, ParamValues} from '../domain/params';
 import {isProtectedNoteError, ProtectedNoteError} from '../domain/protectedNotes';
 import {fileName} from '../supernote/devicePaths';
 import {ElementKind, NoteElement} from '../supernote/noteFileApi';
@@ -61,6 +65,13 @@ export interface SnContext {
   pageSize: (page: number) => PageSize;
   readElements: (page: number, path: string) => Promise<NoteElement[]>;
   listNotes: (folder: string, recursive: boolean) => Promise<NoteFileInfo[]>;
+  /** Reads a text file (storage-relative path) for a `file` parameter's handle. */
+  readTextFile?: (relative: string) => Promise<string>;
+  /**
+   * The script's parameters and this run's values (design-script-parameters.md §6); `notes` has the
+   * page count and file date of each `note` parameter's note, read by gate R.
+   */
+  params?: {defs: ParamDef[]; values: ParamValues; notes?: Record<string, {pageCount: number; mtimeMs: number}>};
   /** The bound note's file date, for its handle. */
   boundMtimeMs: number;
   cache: ReadCache;
@@ -276,8 +287,56 @@ export function buildSn(ctx: SnContext) {
     return {full, name: fileName(full), pageCount: full === scope.note ? scope.pageCount : null};
   };
 
+  /** A frozen handle for a `file` parameter's file; its text is read once per run, inside the read scope. */
+  const texts = new Map<string, Promise<string>>();
+  const makeFileHandle = (rel: string) => {
+    const full = `${STORAGE}${rel}`;
+    const name = fileName(rel);
+    return deepFreeze({
+      name,
+      path: rel,
+      folder: rel.slice(0, Math.max(0, rel.lastIndexOf('/'))),
+      text: () =>
+        read(`${name}.text()`, async () => {
+          if (!mayRead(scope, full)) {throw new ScriptCallError(`text: ${rel} isn't a file this script may read`);}
+          if (!ctx.readTextFile) {throw new ScriptCallError('text: reading files isn\'t available here');}
+          let pending = texts.get(rel);
+          if (!pending) {
+            pending = ctx.readTextFile(rel);
+            texts.set(rel, pending);
+          }
+          const text = await pending;
+          if (text.length > MAX_PARAM_FILE_BYTES) {throw new ScriptCallError(`text: ${rel} is larger than ${MAX_PARAM_FILE_BYTES / 1024 / 1024} MB`);}
+          return text;
+        }, r => plural(r.length, 'character')),
+    });
+  };
+
+  /** sn.params: built by SuperRunner from its own values, never from script input (isolation §4.4). */
+  const params: Record<string, unknown> = {};
+  for (const def of ctx.params?.defs ?? []) {
+    const value = ctx.params!.values[def.name];
+    if (def.type === 'note' && typeof value === 'string' && value) {
+      const full = `${STORAGE}${value}`;
+      const info = ctx.params!.notes?.[def.name];
+      let h = handles.get(full);
+      if (!h && info) {
+        h = makeHandle(full, info.pageCount, info.mtimeMs);
+        handles.set(full, h);
+      }
+      params[def.name] = h ?? null;
+    } else if (def.type === 'file' && typeof value === 'string' && value) {
+      params[def.name] = makeFileHandle(value);
+    } else if (def.type === 'text' && typeof value === 'string') {
+      params[def.name] = value.trim();
+    } else {
+      params[def.name] = value ?? null;
+    }
+  }
+
   const sn = {
     version: SN_VERSION,
+    params: Object.freeze(params),
 
     note: () => sync(callerLine(), 'sn.note()', () => boundNote, h => h.path),
 

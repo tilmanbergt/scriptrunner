@@ -13,7 +13,14 @@
 
 import {OUTPUT_FOLDER_NAME, STORAGE_ROOTS} from './limits';
 
-export type Place = {kind: 'current'} | {kind: 'all'} | {kind: 'folder'; path: string};
+export type Place =
+  | {kind: 'current'}
+  | {kind: 'all'}
+  | {kind: 'folder'; path: string}
+  /** `param:<name>` in a script header: the place the person picks for that parameter (params.ts resolves it). */
+  | {kind: 'param'; name: string}
+  /** One note or file, from a resolved `note` or `file` parameter; never written in a header or the policy. */
+  | {kind: 'file'; path: string};
 
 /**
  * Change kinds 0.2.0 can do, and the ones the grammar names for later (refused with a reason).
@@ -88,15 +95,26 @@ export function isInside(folder: string, path: string): boolean {
   return path === folder || path.startsWith(folder + '/');
 }
 
-export function parsePlace(text: string): {place: Place} | {error: string} {
+/** A parameter name (`// @param <name> …`, `param:<name>`). */
+export const PARAM_NAME = /^[a-z][A-Za-z0-9_]{0,30}$/;
+
+/**
+ * One place. `param:<name>` is accepted only where `allowParams` is set (script headers): the
+ * runner policy names real places only.
+ */
+export function parsePlace(text: string, allowParams = false): {place: Place} | {error: string} {
   const t = text.trim();
+  if (allowParams && t.startsWith('param:')) {
+    const name = t.slice('param:'.length).trim();
+    return PARAM_NAME.test(name) ? {place: {kind: 'param', name}} : {error: `"${t}" doesn't name a parameter: write param:<name>, the name from a // @param line`};
+  }
   if (t === 'current') {return {place: CURRENT};}
   if (t === 'all') {return {place: ALL};}
   if (t.startsWith('folder:')) {
     const f = normaliseFolder(t.slice('folder:'.length));
     return 'error' in f ? f : {place: {kind: 'folder', path: f.path}};
   }
-  return {error: `"${t}" isn't a place: use current, all or folder:Note/… (or Document/…, INBOX/…)`};
+  return {error: `"${t}" isn't a place: use current, all${allowParams ? ', param:<name>' : ''} or folder:Note/… (or Document/…, INBOX/…)`};
 }
 
 function parseList<T>(text: string, one: (item: string) => {value: T} | {error: string}): {values: T[]} | {error: string} {
@@ -111,9 +129,9 @@ function parseList<T>(text: string, one: (item: string) => {value: T} | {error: 
   return {values};
 }
 
-export function parsePlaces(text: string): {places: Place[]} | {error: string} {
+export function parsePlaces(text: string, allowParams = false): {places: Place[]} | {error: string} {
   const r = parseList(text, item => {
-    const p = parsePlace(item);
+    const p = parsePlace(item, allowParams);
     return 'error' in p ? p : {value: p.place};
   });
   return 'error' in r ? r : {places: dedupePlaces(r.values)};
@@ -135,11 +153,12 @@ export function parseEntry<K extends string>(
   value: string,
   known: readonly K[],
   right: 'change' | 'delete',
+  allowParams = false,
 ): {entry: RightEntry<K>} | {error: string} {
   const m = /^(.*?)(?:\s+in\s+(.+))?$/.exec(value.trim());
   const kinds = parseKinds(m?.[1] ?? '', known, right === 'change' ? LATER_CHANGE_KINDS : LATER_DELETE_KINDS, right);
   if ('error' in kinds) {return kinds;}
-  const places = m?.[2] ? parsePlaces(m[2]) : {places: [CURRENT]};
+  const places = m?.[2] ? parsePlaces(m[2], allowParams) : {places: [CURRENT]};
   if ('error' in places) {return places;}
   return {entry: {kinds: kinds.kinds, places: places.places}};
 }
@@ -156,7 +175,16 @@ export function parseOutputPlaces(text: string): {places: OutputPlace[]} | {erro
 }
 
 function placeKey(p: Place): string {
-  return p.kind === 'folder' ? `folder:${p.path}` : p.kind;
+  switch (p.kind) {
+    case 'folder':
+      return `folder:${p.path}`;
+    case 'file':
+      return `file:${p.path}`;
+    case 'param':
+      return `param:${p.name}`;
+    default:
+      return p.kind;
+  }
 }
 
 export function dedupePlaces(places: Place[]): Place[] {
@@ -183,6 +211,10 @@ export function placeCoversNote(place: Place, notePath: string, boundNote: strin
       return inStorageRoots(notePath);
     case 'folder':
       return isInside(place.path, notePath);
+    case 'file':
+      return notePath === place.path;
+    case 'param':
+      return false; // resolved before any check (params.ts resolveRights)
   }
 }
 
@@ -210,11 +242,23 @@ export function rightNoun(right: 'change' | 'delete', kind: string): string {
 }
 
 export function describePlace(p: Place): string {
-  return p.kind === 'current' ? 'the current note' : p.kind === 'all' ? 'all notes' : p.path;
+  switch (p.kind) {
+    case 'current':
+      return 'the current note';
+    case 'all':
+      return 'all notes';
+    case 'param':
+      return `what you pick for "${p.name}"`;
+    default:
+      return p.path;
+  }
 }
 
-export function describePlaces(places: Place[]): string {
-  return places.map(describePlace).join(', ');
+/** Words for places; `words` may name some places differently (params.ts: "the folder you pick"). */
+export type PlaceWords = (p: Place) => string;
+
+export function describePlaces(places: Place[], words: PlaceWords = describePlace): string {
+  return places.map(words).join(', ');
 }
 
 export function describeKinds(kinds: string[]): string {
@@ -226,19 +270,23 @@ export function describeOutput(o: OutputPlace): string {
 }
 
 /** One line per right, for the Scripts screen, the policy screen and the run log. */
-export function describeRights(r: Rights): string[] {
+export function describeRights(r: Rights, words: PlaceWords = describePlace): string[] {
   const lines: string[] = [];
-  lines.push(r.read.length ? `reads ${describePlaces(r.read)}` : 'reads nothing');
-  for (const e of r.change) {for (const k of e.kinds) {lines.push(`${rightVerb('change', k)} in ${describePlaces(e.places)}`);}}
-  for (const e of r.delete) {for (const k of e.kinds) {lines.push(`${rightVerb('delete', k)} in ${describePlaces(e.places)}`);}}
+  lines.push(r.read.length ? `reads ${describePlaces(r.read, words)}` : 'reads nothing');
+  for (const e of r.change) {for (const k of e.kinds) {lines.push(`${rightVerb('change', k)} in ${describePlaces(e.places, words)}`);}}
+  for (const e of r.delete) {for (const k of e.kinds) {lines.push(`${rightVerb('delete', k)} in ${describePlaces(e.places, words)}`);}}
   const outputs = r.output.filter(o => o.kind !== 'own');
   if (outputs.length) {lines.push(`writes files to ${outputs.map(describeOutput).join(', ')}`);}
   return lines;
 }
 
+function logPlace(x: Place): string {
+  return x.kind === 'folder' || x.kind === 'file' ? x.path : x.kind === 'param' ? `param:${x.name}` : x.kind;
+}
+
 /** The rights in one short line for the run log: `read current, Note/Work · change elements current · …`. */
-export function rightsLogLine(r: Rights): string {
-  const p = (places: Place[]) => places.map(x => (x.kind === 'folder' ? x.path : x.kind)).join(', ');
+export function rightsLogLine(r: Rights, word: (p: Place) => string = logPlace): string {
+  const p = (places: Place[]) => places.map(word).join(', ');
   const entries = (list: RightEntry<string>[]) => (list.length ? list.map(e => `${e.kinds.join(', ')} ${p(e.places)}`).join('; ') : 'none');
   const out = r.output.map(o => (o.kind === 'folder' ? o.name : o.kind)).join(', ') || 'none';
   return `read ${p(r.read) || 'none'} · change ${entries(r.change)} · delete ${entries(r.delete)} · output ${out}`;

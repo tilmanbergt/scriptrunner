@@ -75,6 +75,9 @@ Details: [workflow and safety](#workflow-and-safety) · [pitfalls](#pitfalls).
   `__` names, `.constructor`, `.prototype`, `.__proto__`, writes to globals, `import()`, `with` and
   `debugger` are refused with the line; built-ins are frozen. `validate.js` checks the same.
 - A script that hasn't run in its current version is marked "new" in the Scripts tab.
+- Settings before Run: `// @param <name> <type> "<label>"` (text, number, bool, folder, note, file),
+  `sn.params`, `param:<name>` as a place in the rights, file handles with `await text()`, files in
+  EXPORT/SuperRunner/Data always readable, `std.parseCsv` and `std.parseJson`.
 - `class`, `**`, `??=`/`||=`/`&&=`, `1_000`, named regex groups and the regex flags d/v are refused with
   the line: the device's engine can't compile them. Settings → Check the script engine tests a device.
 - `class` is refused with the line: the device's engine can't compile it. A compile error the device
@@ -96,6 +99,7 @@ person reviews and applies. Pages count from 1. Anything not listed here doesn't
 | Call | Returns | What it does |
 |---|---|---|
 | `sn.version` | number | The script API level: 2 since SuperRunner 0.2.0 (pages count from 1). 0.1 scripts (level 1) counted pages from 0. |
+| `const {source, deep} = sn.params` | the values of the // @param lines (frozen) | What the person filled in before Run: text (trimmed), number and bool as they are; a folder as a path string like "Note/Work" (use it with sn.notes); a note as a note handle; a file as a file handle {name, path, folder, text()} where `await file.text()` reads the whole file (UTF-8, at most 1 MB). Fixed for the whole run. A script reads a file only through a file parameter. Needs `// @param <name> <type> "<label>" [options]`. |
 | `sn.note()` | note handle with .page | The open note, as a note handle (see below), plus `page`: the page that was open when the run started, from 1. |
 | `await sn.notes({folder, recursive = true})` | note handles, sorted by path | `.note` files in a folder, like "Note/Work" or "Document/Scans". The folder must be one the script may read; `current` doesn't cover folders. Page counts are read up front. Protected (encrypted) notes are left out and named in the log. At most 5 000 notes. Needs `// @read folder:<folder> (or a @change/@delete line on that folder)`. |
 | `await sn.elements(page, {type})` | [{kind, num, layer, rect, text}] | The same as sn.note().elements(page, {type}). |
@@ -173,6 +177,7 @@ In `examples/`, each a working script:
 - [list-text-boxes.js](#list-text-boxes.js) - Lists every text box with its page, in Results and as text-boxes.csv. Changes nothing.
 - [read-everything.js](#read-everything.js) - Declares that it reads all notes; refused unless Settings allow that. Changes nothing.
 - [remove-keywords.js](#remove-keywords.js) - Removes keywords that match a pattern from the open note. Asks for confirmation at Apply; Undo afterwards.
+- [standardize-keywords-params.js](#standardize-keywords-params.js) - Renames keyword variants to one spelling, using a mapping table you pick: one "old,new" pair per line, in a .csv file in EXPORT/SuperRunner/Data. Report only, unless Rename is on.
 - [standardize-keywords-std.js](#standardize-keywords-std.js) - Renames keyword variants to one spelling, using the std library. You review every change.
 - [standardize-keywords.js](#standardize-keywords.js) - Renames keyword variants to one spelling (e.g. "gtd", "Gtd " -> "GTD"). You review every change.
 
@@ -201,6 +206,7 @@ The header is the `//` comment lines at the top of the script; the first other l
 | `// @delete <kinds> [in <places>]` | What it may delete, and where |
 | `// @output folder:<name>` | Its output files go to `EXPORT/SuperRunner/Outputs/<name>/` instead of its own folder |
 | `// @use <library>` | A library it uses (`sn.use(name)`) |
+| `// @param <name> <type> "<label>" [options]` | A setting the person fills in before Run (see below) |
 
 Several places or kinds are separated by commas: `// @read current, folder:Note/Work`.
 A `@change` or `@delete` line also lets the script read those places.
@@ -225,6 +231,46 @@ A folder path starts with one of `Note`, `Document`, `INBOX`, `EXPORT`, `SCREENS
 `elements` means adding content elements to the open note (in this version: rectangles, `sn.plan.addRect`).
 `keywords` under `@change` covers adding and renaming keywords; removing needs `@delete keywords`.
 Older words are refused with a hint: `rect` → `elements`, `textboxes` → `elements`, `titles` → `elements`, `shapes` → `elements`.
+
+## Settings the person fills in (`@param`)
+
+A script with `@param` lines shows **Run…** instead of Run: the person sees the script first, then fills in
+a form (the last run's values are filled in already; **Reset to defaults** restores the header's). The
+values reach the script as `sn.params`. One line per parameter:
+
+```js
+// @param source  folder "Notes to scan" default:current-folder
+// @param deep    bool   "Include subfolders" default:true
+// @param mapping file   "Mapping table" accept:.csv in:EXPORT/SuperRunner/Data
+// @param limit   number "Stop after" default:50 min:1 max:500 step:10
+// @param prefix  text   "Only keywords starting with" optional
+// @param target  note   "Note to change" default:current
+```
+
+| Type | `sn.params.<name>` | Options |
+|---|---|---|
+| `text` | a string, trimmed (at most 200 characters) | `default:"…"`, `optional` (else it must be filled in) |
+| `number` | a number | `default:N`, `min:N`, `max:N`, `step:N` |
+| `bool` | true or false | `default:true` |
+| `folder` | a path string like `"Note/Work"` (for `sn.notes`) | `default:<path>` or `default:current-folder`, `in:<path>` |
+| `note` | a note handle (as from `sn.notes()`) | `default:current`, `in:<path>` |
+| `file` | a file handle: `name`, `path`, `folder`, `await text()` | `accept:.csv,.json` (from .txt .md .csv .json), `in:<path>`, `default:<path>` |
+
+The label must be in quotes; values with spaces too (`default:"two words"`). `in:` limits what can be picked
+and is where the picker starts when there is no value. There is no choice type: use a `bool`, or two scripts.
+
+**Places from settings.** In `@read`, `@change … in` and `@delete … in`, `param:<name>` stands for what the
+person picks in a `folder` or `note` setting (and in `@read` also a `file` setting):
+
+```js
+// @read    param:source, param:mapping
+// @change  keywords in param:source
+```
+
+The form marks those fields READ RIGHTS / CHANGE RIGHTS and shows the rights the run would get; the pickers
+offer only what Settings → What scripts may do allows. Prefer `param:` over wide rights: "let the person pick
+the folder" beats `@read all`. Files in `EXPORT/SuperRunner/Data/` are always readable through a `file`
+setting; anywhere else Settings decide. A script reads a file only through a `file` setting.
 
 ## The runner policy
 
@@ -276,6 +322,8 @@ doesn't allow. Errors inside it name the script line that called it.
 | `ensureKeyword(note, page, text, why?)` | plans adding `text` (shortened by kw.fit) unless an equal keyword is on the page. Returns whether it planned. Needs // @change keywords. |
 | `ensureNoKeyword(note, page, textOrRegExp, why?)` | plans removing every keyword on the page that equals the text (kw.same) or matches the RegExp. Returns the count. Needs // @delete keywords. |
 | `renameKeywords(note, table, why?)` | `table` is {canonical: [variants…]} (compared with kw.same). Plans renaming each variant to its canonical form, or removing it where the canonical form is already on the page. Returns {renamed, removed}. Needs // @change keywords and // @delete keywords. |
+| `parseCsv(text, {separator = ","})` | rows of a CSV text (quotes as in RFC 4180: "a, b" and "" inside quotes), as `{rows, map}`: `rows` is a list of string lists, empty lines left out; `map` is a Map from each row's first cell to its second (trimmed), for mapping tables. `std.parseCsv(await sn.params.mapping.text()).map`. |
+| `parseJson(text)` | JSON.parse with the error's position given as a line: "line 3 of the JSON: Unexpected token". |
 
 
 ---
@@ -289,7 +337,11 @@ doesn't allow. Errors inside it name the script line that called it.
   ("Note/Work/Kunde A"), a file name with a date.
 - Say what the script will **not** touch. People worry about losing handwriting; a SuperRunner script
   can't change or delete handwriting, text boxes or titles in this version.
-- Put everything they may want to change in an "edit these lines" block at the top, with a comment per line.
+- Put everything they may want to change into `// @param` settings (header-and-rights.md): they fill them in
+  on the device before each run, with their last values kept. Constants in an "edit these lines" block are
+  for things that never change.
+- Lists they keep (a mapping table, words to remove) go into a .csv or .json file in
+  `EXPORT/SuperRunner/Data/`, picked with a `file` setting: they can edit it without touching the script.
 
 ## Safe order of steps
 
@@ -315,6 +367,8 @@ output files to its own folder. Keyword changes, deletions and folders must be a
 Settings first - tell them so, and which line to allow.
 
 Never suggest loosening the policy more than the script needs (e.g. `all` when one folder will do).
+With a `folder` setting and `@read param:source`, the person picks the folder at Run, inside what the
+policy allows; that is usually better than naming a folder in the header.
 
 ## Checked scripts: what SuperRunner refuses
 
@@ -377,6 +431,10 @@ when the run ends without an error. Good for indexes and lists the person wants 
 - **`let` in loops.** Hermes lists block scoping as unfinished. Don't rely on each loop pass having its
   own `let` variable when you create functions inside a loop (`for (let i …) fns.push(() => i)`): pass
   the value as an argument or use `array.map` instead.
+- **Settings (`@param`).** A folder setting's rights include its subfolders; a `deep` switch only narrows
+  what the script itself reads (`sn.notes({folder, recursive: deep})`). `sn.params` is fixed for the run.
+  Read a file with `await sn.params.f.text()` (at most 1 MB) and parse it with `std.parseCsv` / `std.parseJson`.
+  `default:current-folder` is empty when SuperRunner was opened from a document; the person then picks.
 - **Newer syntax** (`**`, `??=`, `1_000`, named regex groups) is refused with the line; see the engine
   section in api.md.
 
@@ -401,6 +459,12 @@ when the run ends without an error. Good for indexes and lists the person wants 
 | `line 21: classes aren't supported on the Supernote; use functions and plain objects instead` | `class` syntax; the device's engine can't compile it | Use functions that return plain objects |
 | `line 4: Promise = …: scripts can't change globals; declare your own variable with let or const` | Assigning to a global the script didn't declare | Declare the variable with `let`/`const` |
 | `line 3: @add: write // @change …` | A header word from an old draft | Use the grammar in header-and-rights.md |
+| `line 4: @param: "choice" isn't a parameter type: use text, number, bool, folder, note, file` | A `@param` line SuperRunner can't use (also: label not in quotes, an option the type doesn't have) | Fix the line it names; see header-and-rights.md |
+| `line 2: @read: param:folder names no // @param line` | A `param:` place without its setting | Add the `@param` line or fix the name |
+| `"Notes to scan": Not allowed: reads Note/Home, but SuperRunner allows reading only in Note/Work.` | The value picked for a setting is outside Settings → What scripts may do | Pick something allowed, or ask the person to allow it |
+| `The script changed since you filled in its settings. Check them and run again.` | The script file changed between Run… and Run | Run… again |
+| `text: EXPORT/x.csv isn't a file this script may read` | `file.text()` on a file setting not named in `@read` | Add `param:<name>` to `@read` |
+| `parseCsv: line 3 of the CSV: a quote "…" isn't closed` | A broken data file | Fix the file in EXPORT/SuperRunner/Data |
 | `Error on line 12: ScriptCallError: sn.notes: this script may not read Note/Home (add // @read folder:Note/Home to its header)` | The script read outside its declared places | Add the line it names, or read a declared folder |
 | `… page 0 doesn't exist: pages are 1 to 3` | A 0-based page | Count pages from 1 |
 | `line 7: sn.plan.renameKeyword: there is no keyword "gtd " on p. 2 of Note/Work/Plan.note (keywords there: "GTD", "Projekt-X")` | Rename/remove of a keyword that isn't there exactly | Use the exact text from `note.keywords()` |
@@ -422,7 +486,8 @@ A run log looks roughly like this:
 ```
 start Meeting.note · page 1 of 3
 policy: sha256 3f2a…  read current · change elements current · delete none · output own
-declared: read folder:Note/Work · change keywords folder:Note/Work
+params: source=Note/Work · deep=true · mapping=EXPORT/SuperRunner/Data/map.csv
+declared: read folder:Note/Work (param source), file:EXPORT/SuperRunner/Data/map.csv (param mapping, Data) · change keywords folder:Note/Work (param source)
 uses: std 0.1.0 (bundled, sha256 77ab…)
 isolation: checked
 log 12 pages found
@@ -700,6 +765,37 @@ for (const kw of await note.keywords()) {
 }
 
 sn.log(`${count} keywords to remove in ${note.name}`);
+```
+
+## standardize-keywords-params.js
+
+```js
+// @name    Standardize keywords (mapping table)
+// @desc    Renames keyword variants to one spelling, using a mapping table you pick: one "old,new" pair per line, in a .csv file in EXPORT/SuperRunner/Data. Report only, unless Rename is on.
+// @read    param:source, param:mapping
+// @change  keywords in param:source
+// @use     std
+// @param   source  folder "Notes to scan" default:current-folder
+// @param   deep    bool   "Include subfolders" default:true
+// @param   mapping file   "Mapping table" accept:.csv in:EXPORT/SuperRunner/Data
+// @param   rename  bool   "Rename (off: only report)"
+// @param   prefix  text   "Only keywords starting with" optional
+
+const std = sn.use('std');
+const { source, deep, mapping, rename, prefix } = sn.params;
+const map = std.parseCsv(await mapping.text()).map;
+sn.log(`${map.size} mappings from ${mapping.name}`);
+
+for (const note of await sn.notes({ folder: source, recursive: deep })) {
+  for (const { page, text } of await note.keywords()) {
+    if (prefix && !text.startsWith(prefix)) continue;
+    const to = map.get(text);
+    if (!to || to === text) continue;
+    sn.count('variants found');
+    sn.report.add({ note, page, text: `${text} → ${to}` });
+    if (rename) sn.plan.renameKeyword(note, page, text, to, { why: `mapping table ${mapping.name}` });
+  }
+}
 ```
 
 ## standardize-keywords-std.js

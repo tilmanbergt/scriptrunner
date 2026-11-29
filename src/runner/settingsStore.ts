@@ -2,7 +2,21 @@
  * The settings in memory, loaded once from EXPORT/SuperRunner/settings.json and saved on change.
  * Listeners for the Settings screen.
  */
-import {DEFAULT_SETTINGS, parseSettings, SEEN_SCRIPTS_KEY, seenHash, seenScriptsOf, serializeSettings, Settings, withSeen} from '../domain/settings';
+import {LAST_PARAMS_MAX} from '../domain/limits';
+import {
+  DEFAULT_SETTINGS,
+  LAST_PARAMS_KEY,
+  LastParams,
+  lastParamsOf,
+  parseSettings,
+  SEEN_SCRIPTS_KEY,
+  seenHash,
+  seenScriptsOf,
+  serializeSettings,
+  Settings,
+  withLastParams,
+  withSeen,
+} from '../domain/settings';
 import {readSettingsFile, writeSettingsFile} from '../supernote/superRunnerFile';
 import {errorMessage} from '../utils/errorMessage';
 import {logError} from '../utils/log';
@@ -66,13 +80,21 @@ export function hasRunBefore(file: string, sha256: string): boolean {
   return seenScriptsOf(extra)[file] === seenHash(sha256);
 }
 
+/** The values `file` last ran with, or null (design-script-parameters.md PA-R6). */
+export function lastParamsFor(file: string): LastParams | null {
+  return lastParamsOf(extra)[file] ?? null;
+}
+
 /**
- * Remembers that `file` ran in this version. Best effort: without FILE:WRITE it holds until
- * SuperRunner restarts, and the settings' own status line isn't touched.
+ * Remembers that `file` ran in this version, and with which parameter values. One write for both
+ * (design-script-parameters.md §12.2). Best effort: without FILE:WRITE it holds until SuperRunner
+ * restarts, and the settings' own status line isn't touched.
  */
-export async function markRun(file: string, sha256: string): Promise<void> {
-  if (hasRunBefore(file, sha256)) {return;}
-  extra = {...extra, [SEEN_SCRIPTS_KEY]: withSeen(seenScriptsOf(extra), file, sha256)};
+export async function markRun(file: string, sha256: string, params?: LastParams['values'], now = Date.now()): Promise<void> {
+  const seen = hasRunBefore(file, sha256);
+  if (seen && params === undefined) {return;}
+  if (!seen) {extra = {...extra, [SEEN_SCRIPTS_KEY]: withSeen(seenScriptsOf(extra), file, sha256)};}
+  if (params !== undefined) {extra = {...extra, [LAST_PARAMS_KEY]: withLastParams(lastParamsOf(extra), file, params, now, LAST_PARAMS_MAX)};}
   listeners.forEach(l => l());
   try {
     await writeSettingsFile(serializeSettings(settings, extra));

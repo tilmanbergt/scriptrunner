@@ -528,3 +528,69 @@ see the last value. Probe 5 checks it as a script really runs (inside the genera
 check outside it. Until the result is in, the skill tells authors not to rely on it. If it fails, the
 transform can give each pass its own variable (a closure per pass); that changes behaviour silently and is
 decided with the result.
+
+## 12. Device results: probe 5 and the engine check (2026-11-29, A5 X) — proposal, not built
+
+**Results.** Probe 5 (as a script, inside the generator rewrite) and Settings → Check the script engine
+(outside it) agree, so this is the engine, not SuperRunner:
+
+- **`let`/`const` behave like `var`.** One variable per loop, not per pass (`3,3,3`, also `for…of` and in
+  async functions); no block scope (`let` visible after its block); no temporal dead zone (`undefined`
+  instead of ReferenceError); `const` reassignment silently allowed, also in strict code. Matches Hermes'
+  feature page ("block scoping … planned"). SuperRunner's own code is unaffected: Babel compiles the
+  bundle's block scoping away (the release bundle has only a few `let`/`const` left, in text snippets).
+- **Five refusals were too strict:** `**`, `??=`/`||=`/`&&=`, `1_000`, named regex groups and the flag `d`
+  compile on the device; the feature page is older than the plugin host's Hermes. `class` is refused by
+  the device, as expected.
+- **Fine:** default and rest parameters, computed keys, tagged templates, trailing commas, spread,
+  `?.`/`??`, catch without binding, BigInt, `new.target`, regex lookbehind, `s`, `\p{…}`; `at`,
+  `findLast`, `flat`, `Object.hasOwn`, `fromEntries`, `replaceAll`, `matchAll`, `Promise.allSettled`;
+  German number and date formatting.
+
+**When `var`-like scoping gives wrong results** (silently, without an error), in code that is correct
+standard JavaScript:
+
+1. *A closure created in a loop that runs later* and uses a loop variable or a `let`/`const` declared in
+   the loop body: callbacks kept in an array, `.then(…)` in a loop, an async function started without
+   `await`. Example: `for (const note of notes) jobs.push(note.keywords().then(k => report(note, k)))`
+   credits every result to the last note. Callbacks that run at once (`filter`, `map`, `find` inside the
+   loop) are correct.
+2. *Shadowing:* an inner block declares a name that an enclosing block of the same function already
+   declared; on the device both are one variable, so the inner one overwrites the outer one.
+
+Not affected: sequential loops with `await` (all example scripts and `std` at a first look), callbacks of
+array methods (`notes.map(async note => …)` gets a fresh `note` per call), function parameters, sibling
+blocks that reuse a name. A Hermes-safe way to write the risky cases always exists: create callbacks
+through `map`/`forEach` or a helper function (parameters are per call), and don't reuse a name in an
+inner block.
+
+**Options.**
+
+- **A. Relax the five rules (keep `class`).** First turn them into run checks of the engine check
+  (`2 ** 3 === 8`, `??=` assigns, `1_000 === 1000`, `.groups.y` filled, `d` gives indices), then drop the
+  refusals.
+- **B. Rewrite to standard semantics:** a scope analysis in the transform; closures over loop bindings get
+  a snapshot (`() => i` → `((i) => () => i)(i)`, same line), shadowed names are renamed per block, `const`
+  reassignment and use-before-declaration refused. Makes scripts behave as standard JavaScript, but it is
+  a promise to keep: every gap in the rewrite becomes a SuperRunner bug, renamed names show up in error
+  messages, and the engine check would no longer show what the device does.
+- **C. Refuse the silent cases, loudly and narrowly** (same scope analysis, no rewrite):
+  - shadowing a name of an enclosing block in the same function → "line N: x is already declared on line
+    M; on the Supernote both are one variable. Use another name.";
+  - a function created in a loop that uses a loop binding, unless it is passed straight to an array method
+    that calls it at once (`map`, `filter`, `forEach`, `find`, `findIndex`, `some`, `every`, `reduce`,
+    `sort`, `flatMap`) → "line N: this function uses i, which on the Supernote is shared by all loop
+    passes. Create it with map/forEach or a helper function that takes i as a parameter.";
+  - assignment to a `const` → refused, as standard JavaScript would.
+  Use-before-declaration stays as it is (gives `undefined`), documented.
+- **D. Document only.**
+
+**Proposed: A, then C.** The product promise stays "SuperRunner JavaScript is Hermes JavaScript, checked":
+SuperRunner doesn't claim standard semantics, but it never lets a script be silently wrong where it can see
+the risk; the refusal says what to write instead. People comfortable with JavaScript get a precise,
+explainable rule (it is pre-2015 `var` scoping), the AI skill gets two short rules, and the engine check
+keeps showing the device's real behaviour. B stays possible later if refusals turn out to be frequent in
+real scripts; C's scope analysis is the groundwork for it. The scope analysis also makes the isolation
+check's "declared anywhere in the script" (§10) precise. Open: whether C's array-method list is enough, or
+whether a script author needs a way to say "this callback runs at once" (proposed: no, the helper-function
+form always works).

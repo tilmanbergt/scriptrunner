@@ -93,7 +93,7 @@ describe('fit (P1–P8)', () => {
     const out = fitsPolicy(r, p, BOUND_INBOX);
     expect(out.kind).toBe('exceeds');
     if (out.kind === 'exceeds') {expect(describeExcess(out.excess[0])).toMatch(/only in Note\/Work, and that note isn't in it/);}
-    expect(fitsPolicy(r, p)).toEqual({kind: 'depends', folders: ['Note/Work']});
+    expect(fitsPolicy(r, p)).toEqual({kind: 'depends', folders: ['Note/Work'], params: []});
   });
   test('P5 current doesn\'t cover a folder', () => {
     expect(fitsPolicy(rights('// @read folder:Note/Work'), defaultPolicy(), BOUND_WORK).kind).toBe('exceeds');

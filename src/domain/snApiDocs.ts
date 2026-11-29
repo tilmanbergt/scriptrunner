@@ -21,6 +21,13 @@ export interface ApiEntry {
 /** Members of `sn`. */
 export const SN_API: ApiEntry[] = [
   {key: 'version', signature: 'sn.version', returns: 'number', text: 'The script API level: 2 since SuperRunner 0.2.0 (pages count from 1). 0.1 scripts (level 1) counted pages from 0.'},
+  {
+    key: 'params',
+    signature: 'const {source, deep} = sn.params',
+    returns: 'the values of the // @param lines (frozen)',
+    text: 'What the person filled in before Run: text (trimmed), number and bool as they are; a folder as a path string like "Note/Work" (use it with sn.notes); a note as a note handle; a file as a file handle {name, path, folder, text()} where `await file.text()` reads the whole file (UTF-8, at most 1 MB). Fixed for the whole run. A script reads a file only through a file parameter.',
+    needs: '// @param <name> <type> "<label>" [options]',
+  },
   {key: 'note', signature: 'sn.note()', returns: 'note handle with .page', text: 'The open note, as a note handle (see below), plus `page`: the page that was open when the run started, from 1.'},
   {
     key: 'notes',

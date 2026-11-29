@@ -10,6 +10,14 @@
   handwriting, text boxes, pictures are one right).
 
 ### Added
+- **Script settings** (`docs/dev/history/design-script-parameters.md`): `// @param <name> <type> "<label>"`
+  (text, number, bool, folder, note, file). Such a script shows **Run…**: the script first, fully readable
+  (long lines wrap), then a settings panel filled with the last run's values, a picker column for folders,
+  notes and files, and the rights this run would get. Values reach the script as `sn.params`;
+  `param:<name>` in `@read`/`@change`/`@delete` makes a pick a place in the rights, always within the
+  runner policy. File settings give a handle with `await text()`; files in `EXPORT/SuperRunner/Data/`
+  (created at start) are always readable through one. `std.parseCsv`, `std.parseJson`. The run log has
+  a `params:` line. Text fields have Kept GTD's Select all · Copy · Cut · Paste strip.
 - **Checked scripts** (`docs/dev/history/design-script-isolation.md`): before a script runs, SuperRunner
   refuses what would get around `sn` (`Function`, `eval`, `globalThis`, `require`, `Reflect`, `Proxy`,
   `__` names, `.constructor`, `.prototype`, `.__proto__`, writes to globals, `import()`, `with`,

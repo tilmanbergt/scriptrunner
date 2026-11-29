@@ -56,6 +56,8 @@ export function formatRunLogHeader(p: {
   fingerprint?: {mtimeMs: number; size: number; pageCount: number};
   /** `sha256 9c2e…  read current · change elements current · …` (design-runner-policy.md §7). */
   policy?: string;
+  /** The parameter values the run had: `source=Note/Work · deep=true` (design-script-parameters.md §9). */
+  params?: string;
   /** What the script declared, in the same short form. */
   declared?: string;
   /** Libraries used: "std 0.1.0 (bundled, sha256 77ab…)" (libraries LR7). */
@@ -70,6 +72,7 @@ export function formatRunLogHeader(p: {
   if (p.fingerprint) {
     lines.push(`fingerprint: mtime ${p.fingerprint.mtimeMs} size ${p.fingerprint.size} pages ${p.fingerprint.pageCount}`);
   }
+  if (p.params) {lines.push(`params: ${p.params}`);}
   if (p.policy) {lines.push(`policy: ${p.policy}`);}
   if (p.declared) {lines.push(`declared: ${p.declared}`);}
   if (p.uses) {lines.push(`uses: ${p.uses}`);}

@@ -15,13 +15,14 @@ import {displayPath, fileName} from '../supernote/devicePaths';
 import {getCurrentFile} from '../supernote/hostContext';
 import {readKeywords, readStars, readTitles} from '../supernote/keywordApi';
 import {getPageCount, jumpToPage, openNoteAt, readElements} from '../supernote/noteFileApi';
-import {listNoteFiles} from '../supernote/superRunnerFile';
+import {listNoteFiles, readTextFile} from '../supernote/superRunnerFile';
 import {getPhase, setPhase} from '../supernote/writeLock';
 import {errorMessage} from '../utils/errorMessage';
 import {logError} from '../utils/log';
 import {applyPlan, ApplyOutcome} from './applyEngine';
 import {evaluateLibrary, executeScript, RunHandle, ScriptFailure} from './execute';
-import {gateApply, gateRun, planFingerprints} from './gates';
+import {gateApply, gateRun, planFingerprints, RunInput} from './gates';
+import {storableValues} from '../domain/params';
 import {freezeExports, prepareLibraries, usesLogLine, wrapExports} from './libraries';
 import {OutputCollector, OutputsResult} from './outputs';
 import {PlanRecorder, ScriptCallError} from './planRecorder';
@@ -145,8 +146,11 @@ function notWrittenOutputs(outputs: OutputCollector, runLog: RunLog): OutputsRes
 
 const EMPTY_PROGRESS: SnProgress = {reads: 0, pagesRead: 0, lastPage: null, notesListed: 0, notesRead: 0};
 
-/** Runs `scriptName` on the open note. Resolves when the run has ended (any way). */
-export async function startRun(scriptName: string, options: {budgetMs?: number} = {}): Promise<void> {
+/**
+ * Runs `scriptName` on the open note. A script with parameters needs `options.input`: the values from
+ * its settings form (design-script-parameters.md §12.3). Resolves when the run has ended (any way).
+ */
+export async function startRun(scriptName: string, options: {budgetMs?: number; input?: RunInput} = {}): Promise<void> {
   if (isRunning() || getPhase() === 'applying') {return;}
   if (getPhase() === 'review') {setPhase('idle');} // a new run replaces the plan waiting for review
   const startedAt = Date.now();
@@ -186,7 +190,7 @@ export async function startRun(scriptName: string, options: {budgetMs?: number} 
     update({status: 'refused', message, refusal: reason});
   };
 
-  const gate = await gateRun(scriptName);
+  const gate = await gateRun(scriptName, options.input);
   if (!gate.ok) {
     // Refused before any script code ran: no log file (S1; policy P2).
     refuse(gate.message, gate.reason);
@@ -207,12 +211,14 @@ export async function startRun(scriptName: string, options: {budgetMs?: number} 
   }
 
   const scriptHash = sha256Hex(source);
-  void markRun(scriptName, scriptHash);
+  // One settings write: seen in this version, and the values it ran with (parameters design §12.2).
+  void markRun(scriptName, scriptHash, gate.params.defs.length ? storableValues(gate.params.defs, gate.params.values) : undefined);
   runLog.setHeader({
     script: scriptName,
     scriptHash,
     note: displayPath(gate.note),
     fingerprint: gate.fingerprint,
+    params: gate.paramsLine ?? undefined,
     policy: gate.policyLine,
     declared: gate.declaredLine,
     uses: prepared.libraries.length ? usesLogLine(prepared.libraries) : undefined,
@@ -232,6 +238,8 @@ export async function startRun(scriptName: string, options: {budgetMs?: number} 
     pageSize: () => gate.pageSize,
     readElements,
     listNotes: listNoteFiles,
+    readTextFile,
+    params: gate.params,
     boundMtimeMs: gate.fingerprint.mtimeMs,
     cache,
     recorder,

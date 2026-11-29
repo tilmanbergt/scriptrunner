@@ -39,3 +39,19 @@ export const MAX_LISTED_NOTES = 5000;
 
 /** Supernote's keyword length limit (insertKeyWord refuses longer ones). */
 export const MAX_KEYWORD_LENGTH = 43;
+
+/** Parameters one script may declare (`// @param`, design-script-parameters.md §3). */
+export const MAX_PARAMS = 12;
+
+/** Characters a text parameter keeps (after trimming). */
+export const MAX_PARAM_TEXT = 200;
+
+/** File types a `file` parameter may pick, and the largest file `file.text()` reads (UTF-8 bytes). */
+export const PARAM_FILE_TYPES = ['txt', 'md', 'csv', 'json'] as const;
+export const MAX_PARAM_FILE_BYTES = 1024 * 1024;
+
+/** SuperRunner's input folder: files here are always readable through a `file` parameter. */
+export const DATA_FOLDER = 'EXPORT/SuperRunner/Data';
+
+/** Scripts whose last parameter values settings.json keeps (oldest dropped first). */
+export const LAST_PARAMS_MAX = 100;

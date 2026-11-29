@@ -85,3 +85,38 @@ export function withSeen(seen: SeenScripts, file: string, sha256: string): SeenS
   const entries = [...Object.entries(seen).filter(([f]) => f !== file), [file, seenHash(sha256)] as [string, string]];
   return Object.fromEntries(entries.slice(-SEEN_SCRIPTS_MAX));
 }
+
+/**
+ * The last parameter values per script file (design-script-parameters.md PA-R6), kept in settings.json
+ * under `lastParams`: `{"<file>": {"at": <ms>, "values": {...}}}`. Best effort: malformed entries are
+ * dropped, and only plain strings, numbers and booleans are kept.
+ */
+export const LAST_PARAMS_KEY = 'lastParams';
+
+export interface LastParams {
+  at: number;
+  values: Record<string, string | number | boolean>;
+}
+
+export function lastParamsOf(extra: Record<string, unknown>): Record<string, LastParams> {
+  const raw = extra[LAST_PARAMS_KEY];
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {return {};}
+  const out: Record<string, LastParams> = {};
+  for (const [file, entry] of Object.entries(raw as Record<string, unknown>)) {
+    const e = entry as {at?: unknown; values?: unknown} | null;
+    if (!e || typeof e.at !== 'number' || typeof e.values !== 'object' || e.values === null || Array.isArray(e.values)) {continue;}
+    const values: LastParams['values'] = {};
+    for (const [k, v] of Object.entries(e.values as Record<string, unknown>)) {
+      if (typeof v === 'string' || typeof v === 'boolean' || (typeof v === 'number' && Number.isFinite(v))) {values[k] = v;}
+    }
+    out[file] = {at: e.at, values};
+  }
+  return out;
+}
+
+/** `all` with `file`'s values at `at`; only the newest `max` scripts are kept. */
+export function withLastParams(all: Record<string, LastParams>, file: string, values: LastParams['values'], at: number, max: number): Record<string, LastParams> {
+  const entries = [...Object.entries(all).filter(([f]) => f !== file), [file, {at, values}] as [string, LastParams]];
+  entries.sort((a, b) => a[1].at - b[1].at);
+  return Object.fromEntries(entries.slice(-max));
+}

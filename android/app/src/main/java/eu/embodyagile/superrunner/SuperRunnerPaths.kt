@@ -15,6 +15,8 @@ class SuperRunnerPaths(root: File) {
     val logs: File = File(this.root, "Logs")
     val outputs: File = File(this.root, "Outputs")
     val undo: File = File(this.root, "Undo")
+    /** The person's input files for `file` parameters (design-script-parameters.md PA-R3); SuperRunner never writes into it. */
+    val data: File = File(this.root, "Data")
 
     companion object {
         val SCRIPT_NAME = Regex("^[A-Za-z0-9 ._-]{1,80}\\.js$")
@@ -39,6 +41,39 @@ class SuperRunnerPaths(root: File) {
         /** The standard top-level folders rights may name (same list as src/domain/limits.ts). */
         val STORAGE_ROOTS = listOf("Note", "Document", "INBOX", "EXPORT", "SCREENSHOT", "MyStyle")
         const val MAX_LISTED_NOTES = 5000
+
+        /** Files a `file` parameter may read (same list and size as src/domain/limits.ts). */
+        val TEXT_FILE_TYPES = listOf("txt", "md", "csv", "json")
+        const val MAX_TEXT_FILE_BYTES = 1024L * 1024
+        const val MAX_LISTED_FILES = 2000
+
+        /**
+         * One text file from a storage-relative path ("EXPORT/SuperRunner/Data/map.csv"), canonical,
+         * directly in a folder that storageFolder accepts, with an extension from TEXT_FILE_TYPES, or
+         * SecurityException: no `..`, no absolute path, no symlink pointing elsewhere.
+         */
+        fun textFile(storage: File, relative: String): File {
+            val at = relative.lastIndexOf('/')
+            if (at <= 0) throw SecurityException("not a file in a folder: $relative")
+            val name = relative.substring(at + 1)
+            val ext = name.substringAfterLast('.', "").lowercase()
+            if (name.isEmpty() || name.startsWith(".") || ext !in TEXT_FILE_TYPES) {
+                throw SecurityException("not a text file SuperRunner reads (${TEXT_FILE_TYPES.joinToString()}): $relative")
+            }
+            val dir = storageFolder(storage, relative.substring(0, at))
+            val file = File(dir, name).canonicalFile
+            if (file.parentFile != dir) throw SecurityException("file outside its folder: $relative")
+            return file
+        }
+
+        /** Files directly in `dir` whose extension is one of `exts`, by name, at most MAX_LISTED_FILES. */
+        fun filesIn(dir: File, exts: List<String>): List<File> {
+            val wanted = exts.map { it.lowercase() }.filter { it in TEXT_FILE_TYPES || it == "note" }.toSet()
+            return (dir.listFiles() ?: emptyArray())
+                .filter { it.isFile && !it.name.startsWith(".") && it.name.substringAfterLast('.', "").lowercase() in wanted }
+                .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+                .take(MAX_LISTED_FILES)
+        }
 
         /**
          * A folder from a storage-relative path ("Note/Work", "Document"), canonical, inside one of

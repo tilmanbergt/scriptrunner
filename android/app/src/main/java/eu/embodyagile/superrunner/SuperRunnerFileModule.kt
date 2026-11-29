@@ -6,6 +6,7 @@ import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableArray
 import java.io.File
 import java.io.FileOutputStream
 
@@ -15,7 +16,8 @@ import java.io.FileOutputStream
  * Root-locked: it takes file names, never paths, and only touches Scripts/, Logs/ and
  * settings.json below EXPORT/SuperRunner (SuperRunnerPaths), plus the runner policy in the plugin host's
  * private folder (plugin-data/<pluginID>/runner-policy.json). It holds no delete and no general write. The one call that
- * takes a path, statNote, only reads a .note file's size and date.
+ * takes a path, statNote, only reads a .note file's size and date. listFiles and readTextFile only read,
+ * in the standard folders, through SuperRunnerPaths' checks (design-script-parameters.md §7).
  *
  * The host checks the plugin's FILE:READ/WRITE grants for this code too (S0 §10); the JS side
  * (src/supernote/superRunnerFile.ts) checks them before every call as well.
@@ -36,7 +38,8 @@ class SuperRunnerFileModule(reactContext: ReactApplicationContext) : ReactContex
     @ReactMethod
     fun ensureFolders(promise: Promise) {
         try {
-            val ok = (paths.scripts.isDirectory || paths.scripts.mkdirs()) && (paths.logs.isDirectory || paths.logs.mkdirs())
+            val ok = (paths.scripts.isDirectory || paths.scripts.mkdirs()) && (paths.logs.isDirectory || paths.logs.mkdirs()) &&
+                (paths.data.isDirectory || paths.data.mkdirs())
             Log.d(TAG, "ensureFolders: $ok")
             promise.resolve(ok)
         } catch (e: Throwable) {
@@ -205,6 +208,46 @@ class SuperRunnerFileModule(reactContext: ReactApplicationContext) : ReactContex
         } catch (e: Throwable) {
             Log.e(TAG, "listFolders failed: $relative", e)
             promise.reject("E_FOLDERS", e.message ?: e.toString(), e)
+        }
+    }
+
+    /**
+     * Files directly in a folder of the standard folders whose extension is one of `exts`, as
+     * {name, size, mtimeMs} (read only; the parameter pickers, design-script-parameters.md §7).
+     */
+    @ReactMethod
+    fun listFiles(relative: String, exts: ReadableArray, promise: Promise) {
+        try {
+            val dir = SuperRunnerPaths.storageFolder(STORAGE, relative)
+            val wanted = (0 until exts.size()).mapNotNull { exts.getString(it) }
+            val list = Arguments.createArray()
+            if (dir.isDirectory) {
+                for (f in SuperRunnerPaths.filesIn(dir, wanted)) {
+                    val m = Arguments.createMap()
+                    m.putString("name", f.name)
+                    m.putDouble("size", f.length().toDouble())
+                    m.putDouble("mtimeMs", f.lastModified().toDouble())
+                    list.pushMap(m)
+                }
+            }
+            promise.resolve(list)
+        } catch (e: Throwable) {
+            Log.e(TAG, "listFiles failed: $relative", e)
+            promise.reject("E_FILES", e.message ?: e.toString(), e)
+        }
+    }
+
+    /** One text file's content, UTF-8, at most MAX_TEXT_FILE_BYTES (a `file` parameter's text()). */
+    @ReactMethod
+    fun readTextFile(relative: String, promise: Promise) {
+        try {
+            val file = SuperRunnerPaths.textFile(STORAGE, relative)
+            if (!file.isFile) throw IllegalStateException("$relative doesn't exist")
+            if (file.length() > SuperRunnerPaths.MAX_TEXT_FILE_BYTES) throw IllegalStateException("$relative is larger than 1 MB")
+            promise.resolve(file.readText(Charsets.UTF_8))
+        } catch (e: Throwable) {
+            Log.e(TAG, "readTextFile failed: $relative", e)
+            promise.reject("E_TEXT", e.message ?: e.toString(), e)
         }
     }
 

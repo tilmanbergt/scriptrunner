@@ -8,7 +8,11 @@
   ("Note/Work/Kunde A"), a file name with a date.
 - Say what the script will **not** touch. People worry about losing handwriting; a SuperRunner script
   can't change or delete handwriting, text boxes or titles in this version.
-- Put everything they may want to change in an "edit these lines" block at the top, with a comment per line.
+- Put everything they may want to change into `// @param` settings (header-and-rights.md): they fill them in
+  on the device before each run, with their last values kept. Constants in an "edit these lines" block are
+  for things that never change.
+- Lists they keep (a mapping table, words to remove) go into a .csv or .json file in
+  `EXPORT/SuperRunner/Data/`, picked with a `file` setting: they can edit it without touching the script.
 
 ## Safe order of steps
 
@@ -34,6 +38,8 @@ output files to its own folder. Keyword changes, deletions and folders must be a
 Settings first - tell them so, and which line to allow.
 
 Never suggest loosening the policy more than the script needs (e.g. `all` when one folder will do).
+With a `folder` setting and `@read param:source`, the person picks the folder at Run, inside what the
+policy allows; that is usually better than naming a folder in the header.
 
 ## Checked scripts: what SuperRunner refuses
 

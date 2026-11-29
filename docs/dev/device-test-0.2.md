@@ -65,6 +65,26 @@ anything that reads oddly.
 | 23 | On the PC: `node skills/superrunner-scripting/scripts/validate.js examples/scripts/*.js` | Every script "ok" |
 | 24 | Optional: give `skills/superrunner-scripting.md` to an AI and ask for "a script that lists all pages with a five-star in Note/SR-Test" | A read-only script with `// @read folder:Note/SR-Test`, pages from 1, that validates and runs |
 
+## Script settings (`@param`, design-script-parameters.md)
+
+Copy `examples/scripts/standardize-keywords-params.js` to Scripts, and a file
+`EXPORT/SuperRunner/Data/keyword-map.csv` with two lines like `gtd,GTD` and `proj-x,Project X`. Policy:
+read and change keywords in `Note/SR-Test` (or the test folder used above). Open a note in that folder.
+
+| # | Do | Expect | Scenario |
+|---|---|---|---|
+| 25 | Scripts tab: select the settings script | Caption "5 settings to fill in"; "This script reads the folder you pick, the file you pick; changes keywords in the folder you pick"; long lines wrap, none cut off; button **Run…** | PA3, PA13 |
+| 26 | **Run…** | Own panel with ‹ Back; "Defaults"; Notes to scan = the open note's folder ("folder of the open note"), tagged READ RIGHTS + CHANGE RIGHTS; picker column at that folder; "Mapping table": "Pick a file.", Run off | PA8, PA17 |
+| 27 | Tap Mapping table | The column turns into a file picker in Data, showing only .csv files; tap keyword-map.csv → marked "current value"; the box says "✓ Within what SuperRunner's Settings allow"; Run on | PA18 |
+| 28 | Tap Notes to scan, then **‹ Up** to `Note`, open a folder outside the policy | "Choose …" disabled, the reason shown below the list | PA4 |
+| 29 | The prefix field: copy some text elsewhere, tap the field, **Paste** | The All · Copy · Cut · Paste strip shows while the field has focus; Paste inserts at the cursor | PA14 |
+| 30 | **Run** (Rename off) | Results list the variants; no changes; log has `params:` and `declared: … (param source)` lines | PA11 |
+| 31 | Last run → **Run again** | Opens the settings again, filled "From your last run · <time>" | PA-R6 |
+| 32 | Rename on → Run → Apply | Keywords renamed in the folder; Undo works as in #13 | PA2 |
+| 33 | **Reset to defaults** | Values back to the header's defaults, picker back at the open note's folder | PA17 |
+| 34 | Edit the script on the PC (add a comment line), Reload is NOT tapped, Run in the open form | "The script changed since you filled in its settings. Check them and run again." | §12.4 |
+| 35 | Narrow the policy so the test folder isn't allowed, Run… | The folder field shows "Not allowed: …"; Run off; no run starts | PA6 |
+
 ## Also note
 
 - Times: #5 (626 notes), and any Apply over many notes.

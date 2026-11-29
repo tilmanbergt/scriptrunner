@@ -15,6 +15,8 @@ function validate(source) {
 
   const rights = parseRights(header);
   if (!rights.ok) errors.push(`line ${rights.line}: ${rights.error}`);
+  const params = parseParams(header);
+  if (!params.ok) errors.push(`line ${params.line}: ${params.error}`);
   const uses = parseUses(header);
   if (!uses.ok) errors.push(`line ${uses.line}: ${uses.error}`);
   else for (const name of uses.names) if (!LIBRARIES[name]) errors.push(`@use ${name}: SuperRunner has no library "${name}" (it has: ${Object.keys(LIBRARIES).join(', ')})`);

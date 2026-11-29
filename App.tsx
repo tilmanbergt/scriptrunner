@@ -2,6 +2,7 @@
  * SuperRunner's shell: first start (permissions explained, §3.4.1), then the tab bar with Scripts,
  * Last run, Settings and help. Runs and their results live in runner/runController.ts, so they survive
  * closing and reopening the plugin view. Settings load once at start (they need FILE:READ).
+ * A script with settings (`// @param`) opens its settings panel instead of the tabs (Run…).
  */
 import React, {useCallback, useEffect, useState} from 'react';
 import {StatusBar, StyleSheet, View} from 'react-native';
@@ -9,6 +10,9 @@ import {PluginManager} from 'sn-plugin-lib';
 import TabBar, {AppTab} from './src/ui/TabBar';
 import FirstStartScreen from './src/screens/FirstStartScreen';
 import ScriptsScreen from './src/screens/ScriptsScreen';
+import ParamsScreen from './src/screens/ParamsScreen';
+import {RunInput} from './src/runner/gates';
+import {ScriptEntry} from './src/runner/scriptCatalog';
 import LastRunScreen from './src/screens/LastRunScreen';
 import HelpScreen from './src/screens/HelpScreen';
 import {HELP_PAGE_FOR_TAB} from './src/domain/helpTopics';
@@ -28,6 +32,10 @@ function App(): React.JSX.Element {
   /** The tab "?" was tapped on: help opens at its page, and "?" again returns to it. */
   const [helpFrom, setHelpFrom] = useState<AppTab>('scripts');
   const [lastRuns, setLastRuns] = useState<Record<string, number>>({});
+  /** The script whose settings panel is open (Run…), or null. */
+  const [filling, setFilling] = useState<ScriptEntry | null>(null);
+  /** Scripts with settings opened this session: Run again opens their settings, never runs blind. */
+  const [withSettings, setWithSettings] = useState<Record<string, ScriptEntry>>({});
   const [, setTick] = useState(0);
 
   useEffect(() => {
@@ -49,12 +57,23 @@ function App(): React.JSX.Element {
     };
   }, []);
 
-  const run = useCallback((file: string) => {
+  const run = useCallback((file: string, input?: RunInput) => {
     if (isRunning()) {return;}
     setLastRuns(prev => ({...prev, [file]: Date.now()}));
+    setFilling(null);
     setTab('lastRun');
-    void startRun(file);
+    void startRun(file, input ? {input} : {});
   }, []);
+
+  const fill = useCallback((script: ScriptEntry) => {
+    setWithSettings(prev => ({...prev, [script.file]: script}));
+    setFilling(script);
+  }, []);
+
+  const runAgain = useCallback((file: string) => {
+    const script = withSettings[file];
+    if (script) {setFilling(script);} else {run(file);}
+  }, [withSettings, run]);
 
   const badge = needsAttention();
   const closeView = useCallback(() => {
@@ -70,6 +89,18 @@ function App(): React.JSX.Element {
             setMode('tabs');
             loadSettings().catch(() => undefined);
           }}
+        />
+      ) : mode === 'tabs' && filling ? (
+        <ParamsScreen
+          script={filling}
+          onBack={() => setFilling(null)}
+          onRun={input => run(filling.file, input)}
+          onClose={closeView}
+          onOpenSettings={() => {
+            setFilling(null);
+            setTab('settings');
+          }}
+          running={isRunning()}
         />
       ) : mode === 'tabs' ? (
         <>
@@ -88,9 +119,9 @@ function App(): React.JSX.Element {
             lastRunBadge={badge}
           />
           {tab === 'scripts' ? (
-            <ScriptsScreen onRun={run} lastRuns={lastRuns} running={isRunning()} onOpenSettings={() => setTab('settings')} />
+            <ScriptsScreen onRun={run} onFill={fill} lastRuns={lastRuns} running={isRunning()} onOpenSettings={() => setTab('settings')} />
           ) : tab === 'lastRun' ? (
-            <LastRunScreen onRunAgain={run} onDone={() => setTab('scripts')} onShowNote={closeView} onOpenSettings={() => setTab('settings')} />
+            <LastRunScreen onRunAgain={runAgain} onDone={() => setTab('scripts')} onShowNote={closeView} onOpenSettings={() => setTab('settings')} />
           ) : tab === 'settings' ? (
             <SettingsScreen />
           ) : (

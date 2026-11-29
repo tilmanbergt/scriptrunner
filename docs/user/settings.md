@@ -17,6 +17,10 @@ subfolders. Allowing deletes asks once more before saving.
 
 The defaults: read the current note and add content elements to it, nothing else.
 
+A script with [settings](scripts-with-settings.md) can let you pick the folder it reads or changes; the
+pick must fit in here too. Files you put in `EXPORT/SuperRunner/Data/` are always readable when you pick
+them for a script.
+
 ## Run log
 
 **Trace every sn call in the run log** writes each step of a script into its log: what it asked for,

@@ -12,6 +12,7 @@ person reviews and applies. Pages count from 1. Anything not listed here doesn't
 | Call | Returns | What it does |
 |---|---|---|
 | `sn.version` | number | The script API level: 2 since SuperRunner 0.2.0 (pages count from 1). 0.1 scripts (level 1) counted pages from 0. |
+| `const {source, deep} = sn.params` | the values of the // @param lines (frozen) | What the person filled in before Run: text (trimmed), number and bool as they are; a folder as a path string like "Note/Work" (use it with sn.notes); a note as a note handle; a file as a file handle {name, path, folder, text()} where `await file.text()` reads the whole file (UTF-8, at most 1 MB). Fixed for the whole run. A script reads a file only through a file parameter. Needs `// @param <name> <type> "<label>" [options]`. |
 | `sn.note()` | note handle with .page | The open note, as a note handle (see below), plus `page`: the page that was open when the run started, from 1. |
 | `await sn.notes({folder, recursive = true})` | note handles, sorted by path | `.note` files in a folder, like "Note/Work" or "Document/Scans". The folder must be one the script may read; `current` doesn't cover folders. Page counts are read up front. Protected (encrypted) notes are left out and named in the log. At most 5 000 notes. Needs `// @read folder:<folder> (or a @change/@delete line on that folder)`. |
 | `await sn.elements(page, {type})` | [{kind, num, layer, rect, text}] | The same as sn.note().elements(page, {type}). |
@@ -89,5 +90,6 @@ In `examples/`, each a working script:
 - [list-text-boxes.js](../examples/list-text-boxes.js) - Lists every text box with its page, in Results and as text-boxes.csv. Changes nothing.
 - [read-everything.js](../examples/read-everything.js) - Declares that it reads all notes; refused unless Settings allow that. Changes nothing.
 - [remove-keywords.js](../examples/remove-keywords.js) - Removes keywords that match a pattern from the open note. Asks for confirmation at Apply; Undo afterwards.
+- [standardize-keywords-params.js](../examples/standardize-keywords-params.js) - Renames keyword variants to one spelling, using a mapping table you pick: one "old,new" pair per line, in a .csv file in EXPORT/SuperRunner/Data. Report only, unless Rename is on.
 - [standardize-keywords-std.js](../examples/standardize-keywords-std.js) - Renames keyword variants to one spelling, using the std library. You review every change.
 - [standardize-keywords.js](../examples/standardize-keywords.js) - Renames keyword variants to one spelling (e.g. "gtd", "Gtd " -> "GTD"). You review every change.

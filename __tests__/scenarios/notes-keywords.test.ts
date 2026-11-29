@@ -15,6 +15,7 @@ import {resetWriteLockForTests, beginApply, assertNoteWrite, endApply, setPhase}
 import {loadCatalog} from '../../src/runner/scriptCatalog';
 import {parseRights, parseScriptHeader} from '../../src/domain/scriptHeader';
 import {prepareLibraries} from '../../src/runner/libraries';
+import {RunInput} from '../../src/runner/gates';
 
 const ROOT = '/storage/emulated/0';
 const MEETING = `${ROOT}/Note/Work/Meeting.note`;
@@ -394,7 +395,8 @@ describe('examples/scripts run on the fake device', () => {
     device.addNote(KICKOFF, {pages: 2, keywords: [[0, 'Projekt-X'], [0, '2026-11-12'], [1, 'proj-x'], [1, 'todo-old']], stars: [0]});
   });
 
-  const expectations: Record<string, {status: string; changes?: number}> = {
+  /** `input`: the settings of a script with `// @param` lines; `files`: data files it reads. */
+  const expectations: Record<string, {status: string; changes?: number; input?: RunInput; files?: Record<string, string>}> = {
     'count-text-boxes.js': {status: 'done'},
     'endless-loop.js': {status: 'failed'},
     'frame-every-page.js': {status: 'done', changes: 3},
@@ -407,6 +409,12 @@ describe('examples/scripts run on the fake device', () => {
     'standardize-keywords-std.js': {status: 'done'},
     'keywords-from-path.js': {status: 'done'},
     'remove-keywords.js': {status: 'done', changes: 0},
+    'standardize-keywords-params.js': {
+      status: 'done',
+      changes: 2,
+      input: {values: {source: 'Note/Work', deep: true, mapping: 'EXPORT/SuperRunner/Data/map.csv', rename: true, prefix: ''}},
+      files: {[`${ROOT}/EXPORT/SuperRunner/Data/map.csv`]: 'proj-x,Projekt-X\ntodo-old,todo\n'},
+    },
   };
 
   test('every example has an expectation', () => {
@@ -416,7 +424,8 @@ describe('examples/scripts run on the fake device', () => {
   for (const [file, want] of Object.entries(expectations)) {
     test(file, async () => {
       device.scripts.set(file, fs.readFileSync(path.join(dir, file), 'utf8'));
-      await startRun(file, file === 'endless-loop.js' ? {budgetMs: 200} : {});
+      for (const [p, text] of Object.entries(want.files ?? {})) {device.files.set(p, text);}
+      await startRun(file, file === 'endless-loop.js' ? {budgetMs: 200} : want.input ? {input: want.input} : {});
       const s = getRunState()!;
       expect([s.status, s.message]).toEqual([want.status, want.status === 'done' ? null : expect.anything()]);
       if (want.changes !== undefined) {expect(s.plan?.changes.length ?? 0).toBe(want.changes);}

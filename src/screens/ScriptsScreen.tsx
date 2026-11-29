@@ -3,6 +3,8 @@
  * EXPORT/SuperRunner/Scripts on the left, the selected one on the right with what it declares, its
  * source and Run. Each script is checked against the runner policy (design-runner-policy.md §5.1):
  * one that needs more than allowed says what, and Run is disabled. Lists page, they never scroll.
+ * The source is fully readable: long lines wrap. A script with `// @param` lines shows Run… instead
+ * of Run, which opens its settings (design-script-parameters.md §8, step 1).
  */
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
@@ -11,7 +13,8 @@ import PillButton from '../ui/PillButton';
 import StatusLine from '../ui/StatusLine';
 import {FONT, SPACING, useThemeColors} from '../ui/theme';
 import {describeExcess, Fit, fitsPolicy} from '../domain/policy';
-import {describeRights, Rights, storageRelative} from '../domain/rights';
+import {describeDeclared} from '../domain/params';
+import {Rights, storageRelative} from '../domain/rights';
 import {clockTime} from '../domain/runLogFormat';
 import {displayPath, fileName, SCRIPTS_FOLDER} from '../supernote/devicePaths';
 import {getCurrentFile, isNotePath} from '../supernote/hostContext';
@@ -23,6 +26,8 @@ import {useEinkRefreshOnLoad} from '../utils/screenRefresh';
 
 interface Props {
   onRun: (file: string) => void;
+  /** Opens the settings of a script with parameters (Run…). */
+  onFill: (script: ScriptEntry) => void;
   /** file → time of its last run in this session. */
   lastRuns: Record<string, number>;
   running: boolean;
@@ -37,7 +42,8 @@ function fitOf(rights: Rights | null, note: string | null): Fit | null {
 function rowCaption(s: ScriptEntry, fit: Fit | null): string {
   if (s.problem) {return s.problem;}
   if (fit?.kind === 'exceeds') {return `needs more than allowed: ${fit.excess.map(e => describeExcess(e).split(',')[0]).join('; ')}`;}
-  if (fit?.kind === 'depends') {return `only on notes in ${fit.folders.join(', ')}`;}
+  if (fit?.kind === 'depends' && fit.folders.length) {return `only on notes in ${fit.folders.join(', ')}`;}
+  if (s.params.length) {return `${s.params.length} setting${s.params.length === 1 ? '' : 's'} to fill in`;}
   return s.desc ?? s.file;
 }
 
@@ -47,9 +53,17 @@ function isNew(s: ScriptEntry): boolean {
 }
 
 const ROW_HEIGHT = 64;
-const SOURCE_ROW_HEIGHT = 22;
+/** Source rows wrap: one line of code is this high, and about this many characters fit on it. */
+const SOURCE_LINE_HEIGHT = 20;
+const SOURCE_CHARS_PER_LINE = 60;
 
-export default function ScriptsScreen({onRun, lastRuns, running, onOpenSettings}: Props): React.JSX.Element {
+/** The height a source line takes once wrapped; over-predicting leaves a small gap, never a cut line. */
+function sourceRowHeight(r: {text: string}): number {
+  const chars = r.text.replace(/\t/g, '  ').length;
+  return Math.max(1, Math.ceil(chars / SOURCE_CHARS_PER_LINE)) * SOURCE_LINE_HEIGHT + 2;
+}
+
+export default function ScriptsScreen({onRun, onFill, lastRuns, running, onOpenSettings}: Props): React.JSX.Element {
   const {textColor, borderColor} = useThemeColors();
   const [loading, setLoading] = useState(true);
   const [scripts, setScripts] = useState<ScriptEntry[]>([]);
@@ -142,12 +156,15 @@ export default function ScriptsScreen({onRun, lastRuns, running, onOpenSettings}
         {current ? (
           <>
             <Text style={styles.title} numberOfLines={2}>{current.name}</Text>
-            <Text style={styles.caption}>{current.file} · {sourceLines.length} lines</Text>
+            <Text style={styles.caption}>
+              {current.file} · {sourceLines.length} lines
+              {current.params.length ? ` · ${current.params.length} setting${current.params.length === 1 ? '' : 's'} to fill in` : ''}
+            </Text>
             {current.desc ? <Text style={styles.desc}>{current.desc}</Text> : null}
             <View style={[styles.facts, {borderColor}]}>
               <Fact label="Runs on" value={note ? fileName(note) : 'no note open'} strong />
               {current.rights ? (
-                <Text style={styles.rights}>This script {describeRights(current.rights).join('; ')}.</Text>
+                <Text style={styles.rights}>This script {describeDeclared(current.rights, current.params).join('; ')}.</Text>
               ) : null}
             </View>
             {current.problem ? <StatusLine text={`Won't run: ${current.problem}`} strong /> : null}
@@ -158,7 +175,7 @@ export default function ScriptsScreen({onRun, lastRuns, running, onOpenSettings}
                 action={{label: 'Settings', onPress: onOpenSettings}}
               />
             ) : null}
-            {currentFit?.kind === 'depends' ? <StatusLine text={`Runs only on notes in ${currentFit.folders.join(', ')}.`} /> : null}
+            {currentFit?.kind === 'depends' && currentFit.folders.length ? <StatusLine text={`Runs only on notes in ${currentFit.folders.join(', ')}.`} /> : null}
             {!current.problem && !blocked && isNew(current) ? (
               <StatusLine text="New script: it hasn't run here in this version. Check what it declares above; it can only propose changes, and you see each one before Apply." strong />
             ) : null}
@@ -166,24 +183,26 @@ export default function ScriptsScreen({onRun, lastRuns, running, onOpenSettings}
               <PagedSection<{n: number; text: string}>
                 header="Script"
                 rows={sourceLines.map((text, i) => ({n: i + 1, text}))}
-                rowHeight={() => SOURCE_ROW_HEIGHT}
+                rowHeight={sourceRowHeight}
                 resetKey={current.file}
                 heightKey="scripts:source"
                 renderRow={r => (
-                  <Text style={styles.code} numberOfLines={1}>
-                    <Text style={styles.lineNo}>{String(r.n).padStart(3, ' ')}  </Text>
-                    {r.text}
-                  </Text>
+                  <View style={[styles.codeRow, {height: sourceRowHeight(r)}]}>
+                    <Text style={styles.lineNo}>{r.n}</Text>
+                    <Text style={styles.code}>{r.text}</Text>
+                  </View>
                 )}
                 textColor={textColor}
                 borderColor={borderColor}
               />
             </View>
             <View style={styles.actions}>
-              <Text style={styles.caption}>Nothing changes until you review and apply.</Text>
+              <Text style={styles.caption}>
+                {current.params.length ? `Next: fill in ${current.params.length} setting${current.params.length === 1 ? '' : 's'}, then Run.` : 'Nothing changes until you review and apply.'}
+              </Text>
               <PillButton
-                label={running ? 'Running…' : 'Run'}
-                onPress={() => onRun(current.file)}
+                label={running ? 'Running…' : current.params.length ? 'Run…' : 'Run'}
+                onPress={() => (current.params.length ? onFill(current) : onRun(current.file))}
                 disabled={running || !note || !!current.problem || blocked}
                 primary
                 size="large"
@@ -232,7 +251,8 @@ const styles = StyleSheet.create({
   desc: {fontSize: FONT.medium, color: '#000000', marginTop: SPACING.sm, lineHeight: 26},
   rights: {fontSize: FONT.small, color: '#000000', paddingVertical: 4, lineHeight: 20},
   source: {flex: 1, minHeight: 120},
-  code: {fontFamily: 'monospace', fontSize: 14, height: SOURCE_ROW_HEIGHT, color: '#000000'},
-  lineNo: {color: '#999999'},
+  codeRow: {flexDirection: 'row', alignItems: 'flex-start'},
+  code: {flex: 1, fontFamily: 'monospace', fontSize: 14, lineHeight: SOURCE_LINE_HEIGHT, color: '#000000'},
+  lineNo: {width: 34, marginRight: SPACING.sm, textAlign: 'right', fontFamily: 'monospace', fontSize: 14, lineHeight: SOURCE_LINE_HEIGHT, color: '#767676'},
   actions: {flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: SPACING.md},
 });

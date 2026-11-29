@@ -14,12 +14,13 @@
     "gen-skill": "node scripts/gen-skill.mjs"
   },
   "dependencies": {
-    "react": "19.0.0",
-    "react-native": "0.79.2",
-    "sn-plugin-lib": "0.2.3",
+    "@react-native-clipboard/clipboard": "^1.16.3",
     "acorn": "8.19.0",
     "acorn-walk": "8.3.5",
-    "magic-string": "0.30.21"
+    "magic-string": "0.30.21",
+    "react": "19.0.0",
+    "react-native": "0.79.2",
+    "sn-plugin-lib": "0.2.3"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",

@@ -17,7 +17,9 @@ import {describeExcess, Excess, fitsPolicy, policyLogLine} from '../domain/polic
 import {rightsLogLine, storageRelative} from '../domain/rights';
 import {changeProblem, resolveScope, ResolvedScope} from '../domain/scope';
 import {parseRights, parseScriptHeader, SCRIPT_NAME} from '../domain/scriptHeader';
-import {fileName} from '../supernote/devicePaths';
+import {declaredLogLine, ParamDef, paramsLogLine, parseParams, ParamValues, resolveRights, validateValues} from '../domain/params';
+import {sha256Hex} from '../domain/sha256';
+import {fileName, INTERNAL_STORAGE} from '../supernote/devicePaths';
 import {getCurrentFile, isNotePath} from '../supernote/hostContext';
 import {getPageCount, getPageSize, saveCurrentNote} from '../supernote/noteFileApi';
 import {isProtectedNoteError} from '../domain/protectedNotes';
@@ -33,7 +35,7 @@ import {currentPolicy, policyHash} from './policyStore';
 export type GateRefusal = {
   ok: false;
   message: string;
-  reason: 'not-a-note' | 'read' | 'note-missing' | 'script-name' | 'script-read' | 'header' | 'policy' | 'host';
+  reason: 'not-a-note' | 'read' | 'note-missing' | 'script-name' | 'script-read' | 'header' | 'policy' | 'host' | 'params' | 'changed';
   /** For 'policy': each excess, in words. */
   excess?: string[];
 };
@@ -51,7 +53,20 @@ export interface RunGranted {
   /** The run log's `policy:` and `declared:` lines. */
   policyLine: string;
   declaredLine: string;
+  /** The script's parameters and the values this run has (empty without `@param`). */
+  params: {defs: ParamDef[]; values: ParamValues; notes: Record<string, {pageCount: number; mtimeMs: number}>};
+  /** The run log's `params:` line, or null without parameters. */
+  paramsLine: string | null;
 }
+
+/** What Run… hands to gate R for a script with parameters (design-script-parameters.md §12.3, §12.4). */
+export interface RunInput {
+  values: ParamValues;
+  /** sha256 of the source the settings form was built from; a different script now is refused. */
+  sha256?: string;
+}
+
+export const SCRIPT_CHANGED = 'The script changed since you filled in its settings. Check them and run again.';
 
 /** "This script needs more than SuperRunner allows:" + each excess (policy design §5.2). */
 export function excessMessage(excess: Excess[], lead = 'This script needs more than SuperRunner allows:'): {message: string; lines: string[]} {
@@ -115,7 +130,7 @@ function writeKinds(changes: Change[]): WriteKind[] {
   return [...kinds];
 }
 
-export async function gateRun(scriptName: string): Promise<RunGranted | GateRefusal> {
+export async function gateRun(scriptName: string, input?: RunInput): Promise<RunGranted | GateRefusal> {
   try {
     const current = await getCurrentFile();
     if (!isNotePath(current.path)) {
@@ -132,10 +147,31 @@ export async function gateRun(scriptName: string): Promise<RunGranted | GateRefu
     } catch (e) {
       return {ok: false, reason: 'script-read', message: `Couldn't read ${scriptName}: ${errorMessage(e)}`};
     }
-    const parsed = parseRights(parseScriptHeader(source));
+    const header = parseScriptHeader(source);
+    const parsed = parseRights(header);
     if (!parsed.ok) {return {ok: false, reason: 'header', message: `The script's header can't be used, line ${parsed.line}: ${parsed.error}`};}
+    const paramDefs = parseParams(header);
+    if (!paramDefs.ok) {return {ok: false, reason: 'header', message: `The script's header can't be used, line ${paramDefs.line}: ${paramDefs.error}`};}
+    const defs = paramDefs.defs;
+    if (input?.sha256 && input.sha256 !== sha256Hex(source)) {return {ok: false, reason: 'changed', message: SCRIPT_CHANGED};}
+    const values: ParamValues = defs.length ? input?.values ?? {} : {};
     const policy = await currentPolicy();
-    const fit = fitsPolicy(parsed.rights, policy, storageRelative(note));
+    const paramNotes: Record<string, {pageCount: number; mtimeMs: number}> = {};
+    if (defs.length) {
+      if (!input) {return {ok: false, reason: 'params', message: 'This script has settings: fill them in with Run… first.'};}
+      const check = validateValues(defs, values, parsed.rights, policy, storageRelative(note));
+      const first = defs.find(d => check.fields[d.name]);
+      if (first) {return {ok: false, reason: 'params', message: `"${first.label}": ${check.fields[first.name]}`};}
+      for (const d of defs) {
+        if (d.type !== 'note') {continue;}
+        const target = await statNote(`${INTERNAL_STORAGE}/${String(values[d.name])}`);
+        if (!target.exists) {return {ok: false, reason: 'params', message: `"${d.label}": ${String(values[d.name])} can't be found.`};}
+        paramNotes[d.name] = {pageCount: await getPageCount(`${INTERNAL_STORAGE}/${String(values[d.name])}`), mtimeMs: target.mtimeMs};
+      }
+    }
+    // Parameters become ordinary places here; everything after this sees no parameters (PA-R2).
+    const rights = resolveRights(parsed.rights, defs, values);
+    const fit = fitsPolicy(rights, policy, storageRelative(note));
     if (fit.kind === 'exceeds') {
       const {message, lines} = excessMessage(fit.excess);
       return {ok: false, reason: 'policy', message, excess: lines};
@@ -145,7 +181,7 @@ export async function gateRun(scriptName: string): Promise<RunGranted | GateRefu
     await saveCurrentNote();
     const fingerprint = await fingerprintOf(note);
     const pageSize = await getPageSize(note, 0);
-    const scope = resolveScope(parsed.rights, note, fingerprint.pageCount);
+    const scope = resolveScope(rights, note, fingerprint.pageCount);
     setPhase('running');
     log('gateRun: granted', note, `logWritable=${logWritable}`);
     return {
@@ -158,7 +194,9 @@ export async function gateRun(scriptName: string): Promise<RunGranted | GateRefu
       logWritable,
       source,
       policyLine: `sha256 ${policyHash(policy).slice(0, 12)}…  ${policyLogLine(policy)}`,
-      declaredLine: rightsLogLine(parsed.rights),
+      declaredLine: defs.length ? declaredLogLine(parsed.rights, defs, values) : rightsLogLine(parsed.rights),
+      params: {defs, values, notes: paramNotes},
+      paramsLine: defs.length ? paramsLogLine(defs, values) : null,
     };
   } catch (e) {
     if (isProtectedNoteError(e)) {

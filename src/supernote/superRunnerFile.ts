@@ -22,6 +22,13 @@ export interface NoteFileInfo {
   size: number;
 }
 
+/** A file in a folder, for the settings form's file and note pickers (parameters design §7). */
+export interface FolderFileInfo {
+  name: string;
+  size: number;
+  mtimeMs: number;
+}
+
 export interface NoteStat {
   exists: boolean;
   mtimeMs: number;
@@ -38,6 +45,8 @@ interface SuperRunnerFileNative {
   writeSettings(text: string): Promise<boolean>;
   listFolders(relative: string): Promise<string[]>;
   listNotes(relative: string, recursive: boolean): Promise<NoteFileInfo[]>;
+  listFiles(relative: string, exts: string[]): Promise<FolderFileInfo[]>;
+  readTextFile(relative: string): Promise<string>;
   writeOutput(folder: string, name: string, text: string): Promise<number>;
   writeUndo(name: string, text: string): Promise<boolean>;
   readPolicy(pluginId: string): Promise<string | null>;
@@ -158,4 +167,24 @@ export async function listNoteFiles(relative: string, recursive: boolean): Promi
 export async function writeUndoFile(name: string, text: string): Promise<void> {
   if (!(await hasPluginPermission(FILE_WRITE_PERMISSION))) {throw new PermissionMissing('write');}
   await call('writeUndo', () => native().writeUndo(name, text));
+}
+
+/**
+ * Files directly in a folder of the standard folders ("EXPORT/SuperRunner/Data") whose extension is one
+ * of `exts` (without the dot), sorted by name. Read-only; for the parameter pickers. Needs FILE:READ.
+ */
+export async function listFolderFiles(relative: string, exts: readonly string[]): Promise<FolderFileInfo[]> {
+  if (!(await ensureFileReadPermission())) {throw new PermissionMissing('read');}
+  const list = await call('listFiles', () => native().listFiles(relative, [...exts]));
+  return [...list].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * One text file in the standard folders ("EXPORT/SuperRunner/Data/map.csv"), UTF-8, at most
+ * MAX_PARAM_FILE_BYTES; the native side refuses other extensions and paths out (parameters design §7).
+ * Only `file` parameter handles call it, inside the run's read scope. Needs FILE:READ.
+ */
+export async function readTextFile(relative: string): Promise<string> {
+  if (!(await ensureFileReadPermission())) {throw new PermissionMissing('read');}
+  return call('readTextFile', () => native().readTextFile(relative));
 }

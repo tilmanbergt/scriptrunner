@@ -154,7 +154,7 @@ test('the sn object is frozen and has no write function', async () => {
   device.scripts.set('poke.js', 'try { sn.plan.write = 1; } catch (e) { sn.log("frozen"); }\nreturn Object.keys(sn).join(",") + "|" + Object.keys(sn.plan).join(",");');
   await startRun('poke.js');
   expect(lines()).toContain('log frozen');
-  expect(lines()).toContain('info result: "version,note,notes,elements,log,section,count,report,out,plan,use|addRect,addKeyword,renameKeyword,removeKeyword"');
+  expect(lines()).toContain('info result: "version,params,note,notes,elements,log,section,count,report,out,plan,use|addRect,addKeyword,renameKeyword,removeKeyword"');
 });
 
 describe('S15/S16/S18 phase lock and tickets', () => {

@@ -77,6 +77,10 @@ export const device = {
   listings: 0,
   /** Extra empty folders, as full paths ending in "/". */
   folders: [] as string[],
+  /** Plain files (not notes), full path → text: what listFiles and readTextFile see. */
+  files: new Map<string, string>(),
+  /** readTextFile calls. */
+  textReads: 0,
 
   reset(): void {
     this.granted = {[READ]: 1, [WRITE]: 1};
@@ -99,6 +103,8 @@ export const device = {
     this.policyText = null;
     this.policyWrites = 0;
     this.folders = [];
+    this.files = new Map();
+    this.textReads = 0;
     this.outputs = new Map();
     this.listings = 0;
     this.keywordReads = 0;
@@ -412,6 +418,29 @@ export const fakeSuperRunnerFile = {
     device.policyText = text;
     device.policyWrites++;
     return true;
+  },
+  listFiles: async (relative: string, exts: string[]) => {
+    if (needs(READ)) {throw new Error('no READ permission');}
+    if (!/^(Note|Document|INBOX|EXPORT|SCREENSHOT|MyStyle)(\/[^/.][^/]*)*$/.test(relative)) {throw new Error(`not a folder in the standard folders: ${relative}`);}
+    const prefix = `/storage/emulated/0/${relative}/`;
+    const all: Array<[string, number, number]> = [
+      ...[...device.files.entries()].map(([p, t]) => [p, t.length, 1] as [string, number, number]),
+      ...[...device.notes.entries()].map(([p, n]) => [p, n.size, n.mtimeMs] as [string, number, number]),
+    ];
+    return all
+      .filter(([p]) => p.startsWith(prefix) && !p.slice(prefix.length).includes('/') && exts.includes(p.slice(p.lastIndexOf('.') + 1).toLowerCase()))
+      .map(([p, size, mtimeMs]) => ({name: p.slice(prefix.length), size, mtimeMs}));
+  },
+  readTextFile: async (relative: string) => {
+    if (needs(READ)) {throw new Error('no READ permission');}
+    if (!/^(Note|Document|INBOX|EXPORT|SCREENSHOT|MyStyle)(\/[^/.][^/]*)*\/[^/]+\.(txt|md|csv|json)$/.test(relative) || relative.includes('..')) {
+      throw new Error(`not a text file SuperRunner reads: ${relative}`);
+    }
+    device.textReads++;
+    const text = device.files.get(`/storage/emulated/0/${relative}`);
+    if (text === undefined) {throw new Error(`no such file: ${relative}`);}
+    if (text.length > 1024 * 1024) {throw new Error(`${relative} is larger than 1 MB`);}
+    return text;
   },
   statNote: async (path: string) => {
     const n = device.notes.get(path);

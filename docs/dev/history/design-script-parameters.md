@@ -1,6 +1,6 @@
 # Design: script parameters (`@param`)
 
-Status: v4 (2026-11-29), ready to implement. v2: Tilman's answers to v1's open points (§15 "Decided"); no `choice`
+Status: v5 (2026-11-29), built (§16), device test pending. v2: Tilman's answers to v1's open points (§15 "Decided"); no `choice`
 type; `EXPORT/SuperRunner/Data/` always readable; two-step Run; Kept GTD's text field and clipboard strip;
 `default:current-folder`. v3: the picker is a right-hand column of the settings panel and opens at the
 field's current value; Outputs not readable by default; Data is input only. v4: implementation details checked against main (§12), Skill and user-docs impact (§13, §14). Ships in the same release as the isolation work (`design-script-isolation.md`),
@@ -360,3 +360,36 @@ only if the user allows that folder in Settings) · Data is input only: the user
 1. **Version.** Isolation X1, X2, X5 went into 0.2.0 (not released yet). "Same release, after isolation"
    then means parameters also go into 0.2.0, before its device test, or 0.2.0 ships first and parameters
    become 0.3.0. Proposed: 0.3.0, so the pending 0.2.0 device test isn't reopened.
+
+## 16. As built (2026-11-29)
+
+Built in one go (PA-1 to PA-4) on top of the engine-check change. Checked off the device: TypeScript, ESLint
+(no new warnings), 271 Jest tests (61 new: `__tests__/domain/params.test.ts`, `__tests__/scenarios/params.test.ts`,
+`__tests__/screens/params-screen.test.tsx`, the example), `gen-docs`, `gen-std`, `gen-skill` current, the release
+JS bundle compiled with hermesc. Kotlin: `SuperRunnerPaths.textFile`/`filesIn` compiled with kotlinc 2.0 and
+checked against a temporary folder tree (traversal, absolute path, wrong type, symlink out, hidden file);
+the JUnit version is `SuperRunnerTextFileTest.kt`. Device test: `docs/dev/device-test-0.2.md` #25-#35.
+
+Differences from the sections above:
+- **No `Plan.rights`.** Gate R resolves the parameters before `resolveScope`, and gate W already checks
+  `scope.rights`, so Apply checks the rights the run had without a new field.
+- **`parseParams` lives in `domain/params.ts`**, not in `scriptHeader.ts`; `parseRights` accepts `param:`
+  places (`parsePlace(text, allowParams)`), and `parsePolicy` keeps refusing them. `validate.js` bundles
+  `policy.ts` and `params.ts` too, so it reports `@param` errors with the plugin's own words.
+- **Native: a separate `listFiles(relative, exts)`** instead of an extended `listFolders` (no optional array
+  argument across the bridge); `listFolders` is unchanged. `readTextFile(relative)` as designed.
+  `ensureFolders` creates `Data/`.
+- **File handle: `name`, `path`, `folder`, `text()`.** No `size`/`mtime`: there is no native stat for plain
+  files, and `text()` refuses files over 1 MB anyway.
+- **`std` stays 0.1.0** (not released yet) with `parseCsv` (→ `{rows, map}`) and `parseJson`.
+- **Picker:** `ui/FolderPicker.tsx` (the policy editor's inner picker, extracted). Opening folders is never
+  blocked, so a person can walk through a folder they may not pick to one they may; only Choose (folders)
+  and tapping (notes, files) are. A file's "not allowed" reason comes from `validateValues` for that value.
+- **Run again** in Last run opens the settings panel again for a script with settings, filled with the last
+  values; it never runs with values the person didn't see.
+- **Field heights** are fixed per type (plus one line for a problem) so the settings column pages like every
+  list; source lines are estimated at 60 characters per line, over-predicting rather than cutting.
+
+Found on the way (not changed): `SuperRunnerPaths.storageFolder` canonicalises the storage root too, so if
+a whole standard folder (`Note`) were a symlink elsewhere, it would follow it. This already applies to
+`listNotes`/`listFolders`; on the device these folders are real directories.

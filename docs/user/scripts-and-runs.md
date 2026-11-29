@@ -13,6 +13,7 @@ its code.
   SuperRunner's checks" means the script uses something scripts may not use: see
   [Scripts from others](scripts-from-others.md).
 - "new" means the script hasn't run on this device in this version yet: read what it declares first.
+- **Run…** instead of Run: the script asks for [settings](scripts-with-settings.md) first.
 - "● too much" means it needs more than [Settings](settings.md#what-scripts-may-do) allow; the reason is
   shown, and **Settings** takes you there. It doesn't run until you allow it.
 

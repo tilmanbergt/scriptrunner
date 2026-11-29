@@ -185,7 +185,77 @@ async function renameKeywords(note, table, why) {
 
 // ---- exports ------------------------------------------------------------
 
+// ---- data files (a file parameter's text) --------------------------------
+
+/**
+ * parseCsv(text, {separator = ","}): rows of a CSV text (quotes as in RFC 4180: "a, b" and "" inside quotes),
+ * as `{rows, map}`: `rows` is a list of string lists, empty lines left out; `map` is a Map from each row's
+ * first cell to its second (trimmed), for mapping tables. `std.parseCsv(await sn.params.mapping.text()).map`.
+ */
+function parseCsv(text, options) {
+  const sep = options && options.separator !== undefined ? String(options.separator) : ',';
+  if (sep.length !== 1 || sep === '"') fail('parseCsv', 'the separator must be one character, not a quote');
+  const src = String(text).replace(/^\uFEFF/, '');
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  let line = 1;
+  let quoteLine = 0;
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i];
+    if (quoted) {
+      if (c === '"' && src[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (c === '"') {
+        quoted = false;
+      } else {
+        if (c === '\n') line++;
+        cell += c;
+      }
+    } else if (c === '"' && cell === '') {
+      quoted = true;
+      quoteLine = line;
+    } else if (c === sep) {
+      row.push(cell);
+      cell = '';
+    } else if (c === '\n' || c === '\r') {
+      if (c === '\r' && src[i + 1] === '\n') i++;
+      row.push(cell);
+      if (row.length > 1 || row[0] !== '') rows.push(row);
+      row = [];
+      cell = '';
+      line++;
+    } else {
+      cell += c;
+    }
+  }
+  if (quoted) fail('parseCsv', `line ${quoteLine} of the CSV: a quote "…" isn't closed`);
+  row.push(cell);
+  if (row.length > 1 || row[0] !== '') rows.push(row);
+  const map = new Map();
+  for (const r of rows) {
+    if (r.length >= 2) map.set(r[0].trim(), r[1].trim());
+  }
+  return { rows, map };
+}
+
+/** parseJson(text): JSON.parse with the error's position given as a line: "line 3 of the JSON: Unexpected token". */
+function parseJson(text) {
+  const src = String(text).replace(/^\uFEFF/, '');
+  try {
+    return JSON.parse(src);
+  } catch (e) {
+    const m = /position (\d+)/.exec(String(e && e.message));
+    const at = m ? src.slice(0, Number(m[1])).split('\n').length : null;
+    fail('parseJson', `${at ? `line ${at} of the JSON: ` : ''}${e && e.message ? e.message : String(e)}`);
+  }
+}
+
 exports.find = find;
+exports.parseCsv = parseCsv;
+exports.parseJson = parseJson;
 exports.ensureKeyword = ensureKeyword;
 exports.ensureNoKeyword = ensureNoKeyword;
 exports.renameKeywords = renameKeywords;

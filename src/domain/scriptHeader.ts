@@ -67,7 +67,8 @@ export type RightsResult = {ok: true; rights: Rights; declared: boolean} | {ok: 
 
 /**
  * The rights a script declares. No rights lines → read the current note only (and its own Outputs
- * folder). Lines of one right add up. `@add` / `@modify` (the first concept's words) are errors.
+ * folder). Lines of one right add up. Places may be `param:<name>`; params.ts parseParams checks
+ * that each names a parameter of a fitting type. `@add` / `@modify` (the first concept's words) are errors.
  */
 export function parseRights(h: ScriptHeader): RightsResult {
   const rights = defaultRights();
@@ -81,21 +82,21 @@ export function parseRights(h: ScriptHeader): RightsResult {
       case 'modify':
         return fail('write // @change <kinds> in <places> instead (for example // @change elements)');
       case 'read': {
-        const r = parsePlaces(l.value);
+        const r = parsePlaces(l.value, true);
         if ('error' in r) {return fail(r.error);}
         rights.read.push(...r.places);
         declared = true;
         break;
       }
       case 'change': {
-        const r = parseEntry(l.value, CHANGE_KINDS, 'change');
+        const r = parseEntry(l.value, CHANGE_KINDS, 'change', true);
         if ('error' in r) {return fail(r.error);}
         rights.change.push(r.entry);
         declared = true;
         break;
       }
       case 'delete': {
-        const r = parseEntry(l.value, DELETE_KINDS, 'delete');
+        const r = parseEntry(l.value, DELETE_KINDS, 'delete', true);
         if ('error' in r) {return fail(r.error);}
         rights.delete.push(r.entry);
         declared = true;

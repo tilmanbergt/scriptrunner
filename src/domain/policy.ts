@@ -10,6 +10,7 @@
  *    "delete": [],
  *    "output": ["own"]}                     // "own" is always allowed; "all" = any folder below Outputs/
  */
+import {DATA_FOLDER} from './limits';
 import {
   ALL,
   CHANGE_KINDS,
@@ -134,18 +135,23 @@ export interface Excess {
 
 export type Fit =
   | {kind: 'fits'}
-  /** Only `current` items that a folder in the policy may cover; known once a note is bound. */
-  | {kind: 'depends'; folders: string[]}
+  /**
+   * Known only later: `current` items that a folder in the policy may cover (`folders`, known once a
+   * note is bound), and `param:` places (`params`, known once the person has filled in the settings).
+   */
+  | {kind: 'depends'; folders: string[]; params: string[]}
   | {kind: 'exceeds'; excess: Excess[]};
 
-type Cover = 'yes' | 'no' | 'depends' | 'outside';
+type Cover = 'yes' | 'no' | 'depends' | 'outside' | 'param';
 
 function covers(allowed: Place[], declared: Place, boundNote: string | undefined): Cover {
+  if (declared.kind === 'param') {return 'param';}
   if (allowed.some(p => p.kind === 'all')) {return 'yes';}
   switch (declared.kind) {
     case 'all':
       return 'no';
     case 'folder':
+    case 'file':
       return allowed.some(p => p.kind === 'folder' && isInside(p.path, declared.path)) ? 'yes' : 'no';
     case 'current': {
       if (allowed.some(p => p.kind === 'current')) {return 'yes';}
@@ -168,9 +174,16 @@ function placesFor(entries: RightEntry<string>[], kind: string): Place[] {
 export function fitsPolicy(declared: Rights, policy: Policy, boundNote?: string): Fit {
   const excess: Excess[] = [];
   const depends = new Set<string>();
+  const params = new Set<string>();
   const check = (right: Right, allowedPlaces: Place[], place: Place, kind?: string) => {
+    // SuperRunner's own input folder is always readable through a file parameter (parameters design PA-R3).
+    if (right === 'read' && place.kind === 'file' && isInside(DATA_FOLDER, place.path)) {return;}
     const c = covers(allowedPlaces, place, boundNote);
     if (c === 'yes') {return;}
+    if (c === 'param') {
+      params.add((place as {name: string}).name);
+      return;
+    }
     if (c === 'depends') {
       allowedPlaces.filter(p => p.kind === 'folder').forEach(p => depends.add(describePlace(p)));
       return;
@@ -197,7 +210,7 @@ export function fitsPolicy(declared: Rights, policy: Policy, boundNote?: string)
     excess.push({right: 'output', place: o.kind === 'folder' ? `Outputs/${o.name}` : 'any Outputs folder', reason: 'not-allowed', allowed: ''});
   }
   if (excess.length) {return {kind: 'exceeds', excess};}
-  if (depends.size) {return {kind: 'depends', folders: [...depends]};}
+  if (depends.size || params.size) {return {kind: 'depends', folders: [...depends], params: [...params]};}
   return {kind: 'fits'};
 }
 
