@@ -18,7 +18,7 @@ Scripts can also list what they found and write text files for you.
 ## Using SuperRunner
 
 - [Scripts and runs](scripts-and-runs.md): running a script, reviewing and applying, results, files
-- [Scripts with settings](scripts-with-settings.md): Run…, filling in settings, picking folders and files, the Data folder
+- [Scripts with settings (parameters)](scripts-with-settings.md): Run…, filling in a script's settings (`// @param`), picking folders and files, the Data folder
 - [Scripts from others](scripts-from-others.md): what SuperRunner guarantees, and what to look at first
 - [Settings](settings.md): what scripts may do, tracing, the time limit
 
