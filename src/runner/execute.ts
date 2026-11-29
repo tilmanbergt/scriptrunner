@@ -136,6 +136,16 @@ export function libraryFrameOf(error: unknown): Frame | null {
   return top && top.unit !== 'script' ? top : null;
 }
 
+/**
+ * The engine's compile error as script text: Hermes reports "<body line>:<column>:<message>" (S0 §10,
+ * the class refusal of the isolation device test); that becomes "line <script line>: <message>".
+ */
+export function compileErrorOf(raw: string): {message: string; line: number} {
+  const at = /^(\d+):(\d+):\s*([\s\S]*)$/.exec(raw);
+  const line = at ? Number(at[1]) - BODY_LINE_OFFSET : 0;
+  return at && line >= 1 ? {message: `line ${line}: ${at[3]}`, line} : {message: raw, line: 0};
+}
+
 interface Unit {
   kind: 'script' | 'library';
   name: string;
@@ -215,7 +225,8 @@ function runUnit(unit: Unit, sn: unknown, options: ExecuteOptions): RunHandle {
       // eslint-disable-next-line no-new-func
       fn = new Function(...params, body + sourceUrl(unit.kind, unit.name)) as (...a: unknown[]) => unknown;
     } catch (e) {
-      return {ok: false, failure: {kind: 'syntax', message: String((e as Error)?.message ?? e), line: 0}, ms: ms()};
+      const {message, line} = compileErrorOf(String((e as Error)?.message ?? e));
+      return {ok: false, failure: {kind: 'syntax', message, line}, ms: ms()};
     }
     const exportsObject: Record<string, unknown> = {};
     const call = () =>

@@ -28,3 +28,5 @@
 - **No tricks around `sn`.** `Function`, `eval`, `globalThis`, `.constructor`, `.prototype`, `Reflect`,
   `__` names and writes to globals are refused before the run; built-ins are frozen. A variable you name
   `self` or `window` yourself is fine; the global of that name isn't.
+- **No classes.** The Supernote's script engine refuses `class` (like async methods); SuperRunner says so
+  with the line. Use functions that return plain objects.

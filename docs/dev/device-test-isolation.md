@@ -13,7 +13,7 @@ Copy `docs/dev/escape-probes/*.js` to `EXPORT/SuperRunner/Scripts/`, open a test
 | 2 | The other probes before their first run | "new" instead of "never"; the right side has the "New script" line |
 | 3 | Run Probe 2 | Stops at once: "This script tries to get around SuperRunner's checks. building code at run time isn't allowed", line 7; Log has `before`, no `caught`, no `after`; no Changes |
 | 4 | Run Probe 3 | Same, line 6 |
-| 5 | Run Probe 4 | Runs to the end; every line starts with `ok`; send the two `info` lines (stack format, prepareStackTrace) |
+| 5 | Run Probe 4 | Runs to the end; the Log tab has eight lines starting with `ok` (none with `FAIL`) and two starting with `info`; send the log file |
 | 6 | Scripts tab after the runs | Probes 2–4 show their run time, not "new"; `EXPORT/SuperRunner/settings.json` has `seenScripts` |
 | 7 | Edit Probe 4 (add a space), Reload | "new" again |
 | 8 | Any run log | Header has `isolation: checked` |

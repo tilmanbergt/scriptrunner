@@ -75,6 +75,8 @@ Details: [workflow and safety](#workflow-and-safety) · [pitfalls](#pitfalls).
   `__` names, `.constructor`, `.prototype`, `.__proto__`, writes to globals, `import()`, `with` and
   `debugger` are refused with the line; built-ins are frozen. `validate.js` checks the same.
 - A script that hasn't run in its current version is marked "new" in the Scripts tab.
+- `class` is refused with the line: the device's engine can't compile it. A compile error the device
+  reports names the script line.
 
 
 ---
@@ -303,8 +305,9 @@ running one usually doesn't read it). Write plain JavaScript that talks to the d
 
 - Never use `Function`, `eval`, `globalThis`, `global`, `window`, `self`, `require`, `Reflect`, `Proxy`,
   names starting with `__`, or the properties `.constructor`, `.prototype`, `.__proto__`, `.caller`,
-  `.callee`. Don't assign to globals; declare your own variables with `let`/`const`. Classes, getters,
-  generators, `Map`/`Set`, `JSON`, `Object.keys` and the like are fine.
+  `.callee`. Don't assign to globals; declare your own variables with `let`/`const`. Getters,
+  generators, `Map`/`Set`, `JSON`, `Object.keys` and the like are fine; `class` isn't (the device's
+  engine refuses it): use functions and plain objects.
 - A script that breaks these rules doesn't run. The message starts with "This script tries to get around
   SuperRunner's checks." and names the line. A shared script with that message should not be used.
 - If a task seems to need direct access to the device, it can't be done with a script in this version: say
@@ -351,6 +354,8 @@ when the run ends without an error. Good for indexes and lists the person wants 
 - **No tricks around `sn`.** `Function`, `eval`, `globalThis`, `.constructor`, `.prototype`, `Reflect`,
   `__` names and writes to globals are refused before the run; built-ins are frozen. A variable you name
   `self` or `window` yourself is fine; the global of that name isn't.
+- **No classes.** The Supernote's script engine refuses `class` (like async methods); SuperRunner says so
+  with the line. Use functions that return plain objects.
 
 
 ---
@@ -370,6 +375,7 @@ when the run ends without an error. Good for indexes and lists the person wants 
 |---|---|---|
 | `This script needs more than SuperRunner allows: changes keywords in Note/Work, but SuperRunner allows no keyword changes.` | The header declares more than Settings → What scripts may do allows | Ask the person to allow it in Settings, or narrow the header |
 | `This script tries to get around SuperRunner's checks. line 5: Function can't be used in scripts: …` (also `.constructor`, `globalThis`, `require`, `__…`, `Reflect`) | The script uses something that would get around `sn`; it doesn't run | Rewrite with `sn` and plain JavaScript; there is no way around it |
+| `line 21: classes aren't supported on the Supernote; use functions and plain objects instead` | `class` syntax; the device's engine can't compile it | Use functions that return plain objects |
 | `line 4: Promise = …: scripts can't change globals; declare your own variable with let or const` | Assigning to a global the script didn't declare | Declare the variable with `let`/`const` |
 | `line 3: @add: write // @change …` | A header word from an old draft | Use the grammar in header-and-rights.md |
 | `Error on line 12: ScriptCallError: sn.notes: this script may not read Note/Home (add // @read folder:Note/Home to its header)` | The script read outside its declared places | Add the line it names, or read a declared folder |

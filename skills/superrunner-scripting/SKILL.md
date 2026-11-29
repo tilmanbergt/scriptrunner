@@ -76,3 +76,5 @@ Details: [workflow and safety](references/workflow-and-safety.md) · [pitfalls](
   `__` names, `.constructor`, `.prototype`, `.__proto__`, writes to globals, `import()`, `with` and
   `debugger` are refused with the line; built-ins are frozen. `validate.js` checks the same.
 - A script that hasn't run in its current version is marked "new" in the Scripts tab.
+- `class` is refused with the line: the device's engine can't compile it. A compile error the device
+  reports names the script line.

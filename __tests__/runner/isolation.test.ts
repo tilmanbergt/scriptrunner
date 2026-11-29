@@ -85,7 +85,7 @@ describe('L6a static check', () => {
 
   test('F2 ordinary code passes', () => {
     const source = [
-      'class Counter { constructor(n) { this.n = n; } get double() { return this.n * 2; } }',
+      'const Counter = n => ({n, get double() { return this.n * 2; }});',
       'const {a, ...rest} = {a: 1, b: 2};',
       'const [x = 1, ...ys] = [undefined, 2, 3];',
       'function* gen() { yield 1; }',
@@ -95,7 +95,7 @@ describe('L6a static check', () => {
       'let count = 0; count++;',
       'try { throw new Error("x"); } catch (e) { sn.log(e.message); }',
       'const total = await Promise.all([1, 2].map(async v => v * 2));',
-      'sn.log(new Counter(2).double, a, rest, x, ys, [...gen()], m.size, keys, parsed, arr, obj, count, total);',
+      'sn.log(Counter(2).double, a, rest, x, ys, [...gen()], m.size, keys, parsed, arr, obj, count, total);',
     ].join('\n');
     expect(() => transformScript(source)).not.toThrow();
   });
@@ -110,6 +110,11 @@ describe('L6a static check', () => {
 });
 
 describe('L6b strict mode', () => {
+  test('classes are refused with the line (Hermes refuses them at run time)', () => {
+    expect(() => transformScript('const a = 1;\nclass A {}')).toThrow(/line 2: classes aren't supported on the Supernote/);
+    expect(() => transformScript('const B = class {};')).toThrow(/classes aren't supported/);
+  });
+
   test('E5 a plain call has no this', async () => {
     const out = await run('function f() { return this; } return typeof f();');
     expect(out).toMatchObject({ok: true, value: 'undefined'});

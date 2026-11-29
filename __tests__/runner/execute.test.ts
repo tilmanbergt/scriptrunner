@@ -2,7 +2,7 @@
  * The script transform and runner: S19 (async/await), S10 (error line), S11 (runaway scripts),
  * plus Cancel. The generated body never contains `async`/`await` (Hermes refuses them, S0 §10).
  */
-import {executeScript} from '../../src/runner/execute';
+import {compileErrorOf, executeScript} from '../../src/runner/execute';
 import {transformScript} from '../../src/runner/scriptTransform';
 import {ScriptClock} from '../../src/runner/scriptClock';
 
@@ -55,7 +55,8 @@ describe('S19 async/await in scripts', () => {
 
   test.each([
     ['const o = { async m() { await 1; } };', /async methods are not supported/],
-    ['class C { async m() {} }', /async methods are not supported/],
+    ['const o = { async m() {} };', /async methods are not supported/],
+    ['class C { async m() {} }', /classes aren't supported on the Supernote/],
     ['for await (const x of []) {}', /"for await" is not supported/],
     ['async function* g() {}', /async generators are not supported/],
     ['try {} catch ({message}) {}', /destructuring pattern in catch/],
@@ -133,4 +134,10 @@ test('shadowed globals: the second barrier behind the static check (isolation §
   // Declared in a block, so the static check lets the outer use through; the shadow parameter catches it.
   const r = await executeScript('{ let globalThis = 1; let require = 2; let NativeModules = 3; }\nreturn [typeof globalThis, typeof require, typeof NativeModules];', sn).done;
   expect(r).toMatchObject({ok: true, value: ['undefined', 'undefined', 'undefined']});
+});
+
+test('a compile error from the engine names the script line, not the wrapper position', () => {
+  // The Supernote's answer to `class` on script line 21 (isolation device test, probe 4).
+  expect(compileErrorOf('22:49:invalid statement encountered.')).toEqual({message: 'line 21: invalid statement encountered.', line: 21});
+  expect(compileErrorOf('Unexpected token')).toEqual({message: 'Unexpected token', line: 0});
 });

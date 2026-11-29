@@ -14,6 +14,7 @@
 |---|---|---|
 | `This script needs more than SuperRunner allows: changes keywords in Note/Work, but SuperRunner allows no keyword changes.` | The header declares more than Settings → What scripts may do allows | Ask the person to allow it in Settings, or narrow the header |
 | `This script tries to get around SuperRunner's checks. line 5: Function can't be used in scripts: …` (also `.constructor`, `globalThis`, `require`, `__…`, `Reflect`) | The script uses something that would get around `sn`; it doesn't run | Rewrite with `sn` and plain JavaScript; there is no way around it |
+| `line 21: classes aren't supported on the Supernote; use functions and plain objects instead` | `class` syntax; the device's engine can't compile it | Use functions that return plain objects |
 | `line 4: Promise = …: scripts can't change globals; declare your own variable with let or const` | Assigning to a global the script didn't declare | Declare the variable with `let`/`const` |
 | `line 3: @add: write // @change …` | A header word from an old draft | Use the grammar in header-and-rights.md |
 | `Error on line 12: ScriptCallError: sn.notes: this script may not read Note/Home (add // @read folder:Note/Home to its header)` | The script read outside its declared places | Add the line it names, or read a declared folder |

@@ -42,8 +42,9 @@ running one usually doesn't read it). Write plain JavaScript that talks to the d
 
 - Never use `Function`, `eval`, `globalThis`, `global`, `window`, `self`, `require`, `Reflect`, `Proxy`,
   names starting with `__`, or the properties `.constructor`, `.prototype`, `.__proto__`, `.caller`,
-  `.callee`. Don't assign to globals; declare your own variables with `let`/`const`. Classes, getters,
-  generators, `Map`/`Set`, `JSON`, `Object.keys` and the like are fine.
+  `.callee`. Don't assign to globals; declare your own variables with `let`/`const`. Getters,
+  generators, `Map`/`Set`, `JSON`, `Object.keys` and the like are fine; `class` isn't (the device's
+  engine refuses it): use functions and plain objects.
 - A script that breaks these rules doesn't run. The message starts with "This script tries to get around
   SuperRunner's checks." and names the line. A shared script with that message should not be used.
 - If a task seems to need direct access to the device, it can't be done with a script in this version: say

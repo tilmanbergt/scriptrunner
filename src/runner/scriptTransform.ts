@@ -19,7 +19,7 @@
  *
  * Every insertion stays on its line, so script line N is line N + 1 of the returned body.
  * Refused with the script line: async methods, async generators, `for await`, a destructuring
- * pattern in `catch`. Pure apart from acorn and magic-string.
+ * pattern in `catch`, classes (Hermes' runtime compiler refuses them). Pure apart from acorn and magic-string.
  */
 import * as acorn from 'acorn';
 import * as walk from 'acorn-walk';
@@ -108,6 +108,11 @@ export function transformScript(source: string): string {
   };
 
   walk.ancestor(ast, {
+    // Hermes' runtime compiler refuses class syntax ("invalid statement encountered", device test of
+    // design-script-isolation.md): say so with the line before anything runs.
+    Class(node: Node) {
+      fail(node, "classes aren't supported on the Supernote; use functions and plain objects instead");
+    },
     ForOfStatement(node: Node) {
       if (node.await) {fail(node, '"for await" is not supported; use a normal loop with await inside');}
     },

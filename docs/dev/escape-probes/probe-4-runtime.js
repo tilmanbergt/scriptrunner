@@ -18,7 +18,7 @@ report("JSON can't be changed", fails(() => Object.assign(JSON, {parse: () => 1}
 report("Promise can't be changed", fails(() => { Promise.resolve = () => null; }));
 report("own toString still works", (() => { const o = {}; o.toString = () => "mine"; return String(o) === "mine"; })());
 report("own error name still works", (() => { const e = new Error("x"); e.name = "Mine"; return e.name === "Mine"; })());
-report("classes still work", (() => { class A { constructor(n) { this.n = n; } } class B extends A {} return new B(2).n === 2; })());
+report("functions and objects still work", (() => { const make = n => ({n, double() { return this.n * 2; }}); return make(2).double() === 4; })());
 
 const st = ["prepare", "StackTrace"].join("");
 const cst = ["capture", "StackTrace"].join("");

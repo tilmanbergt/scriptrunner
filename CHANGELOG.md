@@ -17,6 +17,8 @@
   built-ins are frozen and code built from text is refused; such a refusal can't be caught and keeps no
   plan. If the device's self-check fails, no script runs. Values passed to `sn` are read once. The run
   log says `isolation: checked`.
+- `class` in a script is refused with its line (the device's engine can't compile it); a compile error
+  from the device names the script line instead of a position in SuperRunner's wrapper.
 - Scripts that haven't run in their current version are marked **new**, with a hint to read what they
   declare; help page **Scripts from others**.
 - Settings → **What scripts may do**: where scripts may read, add content elements, change and delete
