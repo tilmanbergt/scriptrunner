@@ -16,8 +16,8 @@ const restrict = (patterns, message, sdk = true) => ({
 module.exports = {
   root: true,
   extends: '@react-native',
-  // The S0 spike is a throwaway plugin with its own rules.
-  ignorePatterns: ['spike-s0/'],
+  // The spikes (S0, I0) are throwaway plugins with their own rules.
+  ignorePatterns: ['spike-s0/', 'spike-i2/'],
   rules: {
     // One-line `if (x) return y;` is the house style; braces only when a branch spans lines.
     curly: ['warn', 'multi-line'],

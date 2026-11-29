@@ -3,5 +3,5 @@
 module.exports = {
   preset: 'react-native',
   setupFiles: ['<rootDir>/jest.setup.js'],
-  testPathIgnorePatterns: ['/node_modules/', '/spike-s0/'],
+  testPathIgnorePatterns: ['/node_modules/', '/spike-s0/', '/spike-i2/'],
 };

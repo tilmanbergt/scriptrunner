@@ -1,6 +1,6 @@
 # Technical design: SuperRunner 0.2.0 (iteration 2)
 
-Status: DRAFT v1 (2026-11-29). Not implemented. Decisions marked **(to confirm)** in §2 wait for Tilman.
+Status: v1 (2026-11-29). Accepted by Tilman, D1 and D2 confirmed. Step I0 (device spike, `spike-i2/`) built; I1 onwards not implemented.
 
 This is the umbrella design for the next release. It covers steps 1–4 of the plan after the MVP and
 takes in two designs that already exist, with the amendments listed in §2.3:
@@ -69,8 +69,8 @@ written, backups made, per-change results.
 
 | # | Conflict | Decision |
 |---|---|---|
-| D1 | **Page numbers.** The MVP `sn` is 0-based (like the SDK). The use-cases doc proposes 1-based, and `find-pages.js` loops 1…pageCount. The draft `std.js` loops 0…pageCount−1. The libraries design says `std` follows `sn`. | **1-based in `sn` from API level 2 (to confirm).** Pages as the user sees them; the log and review already say "p. 1". The plan keeps SDK pages (0-based) inside; `sn` converts at its edge. Breaking: the three MVP example scripts change (`for (let p = 1; p <= pageCount; p++)`); `std.find` changes its loop. Now is the cheapest moment: only your own scripts exist. |
-| D2 | **Per-script consent** (MVP §8, approval per script hash) vs. **the policy as the real consent** (policy open point 1). Libraries §6.2 step 3 refers to consent. | **No per-script consent in 0.2.0 (to confirm).** The policy is the consent. The Scripts detail always shows what the script declares, in plain words, and whether it fits. Libraries §6.2 step 3 falls away. Per-script approval can come back with third-party scripts. |
+| D1 | **Page numbers.** The MVP `sn` is 0-based (like the SDK). The use-cases doc proposes 1-based, and `find-pages.js` loops 1…pageCount. The draft `std.js` loops 0…pageCount−1. The libraries design says `std` follows `sn`. | **1-based in `sn` from API level 2 (confirmed).** Pages as the user sees them; the log and review already say "p. 1". The plan keeps SDK pages (0-based) inside; `sn` converts at its edge. Breaking: the three MVP example scripts change (`for (let p = 1; p <= pageCount; p++)`); `std.find` changes its loop. Now is the cheapest moment: only your own scripts exist. |
+| D2 | **Per-script consent** (MVP §8, approval per script hash) vs. **the policy as the real consent** (policy open point 1). Libraries §6.2 step 3 refers to consent. | **No per-script consent in 0.2.0 (confirmed).** The policy is the consent. The Scripts detail always shows what the script declares, in plain words, and whether it fits. Libraries §6.2 step 3 falls away. Per-script approval can come back with third-party scripts. |
 | D3 | **Rights grammar.** The concept doc has `@add`/`@modify`. The use-cases example scripts write `@change keywords` without `in`, which under the policy grammar means `current`, but they read `folder:Note`. | **The policy grammar (policy §3) is the only grammar.** The example scripts get `in folder:…` (the `-std` versions already have it). `@add`/`@modify` are a parse error naming the line and the replacement. |
 | D4 | **Kinds the grammar names but 0.2.0 can't do:** `textboxes`, `titles` (change), `elements` (delete). | **Parse error "not supported yet"** in headers and not offered in the policy editor, so nobody gets a right that does nothing. They come back with U6. |
 | D5 | **Output without `@output`.** The policy requires an output place; its open point 3 asks for a default. My step 1 proposed `Outputs/<script>/`. | **Every script may write to its own folder `Outputs/<script-slug>/` without declaring it**, and `DEFAULT_POLICY` allows it (`output: own`). Other output folders need `@output folder:<name>` and the policy. Outputs are SuperRunner's own files, inside R5. |
@@ -446,7 +446,7 @@ screens, `PluginConfig.json` (FILE:DELETE), `examples/scripts/*`.
 
 ## 16. Open points
 
-1. D1 and D2 (to confirm).
+1. ~~D1 and D2~~ → confirmed (2026-11-29).
 2. Should an output file of the same name get a date suffix instead of replacing the old one? Proposed: replace (§5.1).
 3. Backups: keep 20 apply runs, or a size limit instead?
 4. After I0: whether `reloadFile()` disturbs the user (jumps to page 1?) when a keyword changes in the open note.
