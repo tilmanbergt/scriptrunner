@@ -34,6 +34,24 @@ Settings first - tell them so, and which line to allow.
 
 Never suggest loosening the policy more than the script needs (e.g. `all` when one folder will do).
 
+## Checked scripts: what SuperRunner refuses
+
+Every script is checked before it runs, and again while it runs (people share scripts, and the person
+running one usually doesn't read it). Write plain JavaScript that talks to the device only through `sn`:
+
+- Never use `Function`, `eval`, `globalThis`, `global`, `window`, `self`, `require`, `Reflect`, `Proxy`,
+  names starting with `__`, or the properties `.constructor`, `.prototype`, `.__proto__`, `.caller`,
+  `.callee`. Don't assign to globals; declare your own variables with `let`/`const`. Classes, getters,
+  generators, `Map`/`Set`, `JSON`, `Object.keys` and the like are fine.
+- A script that breaks these rules doesn't run. The message starts with "This script tries to get around
+  SuperRunner's checks." and names the line. A shared script with that message should not be used.
+- If a task seems to need direct access to the device, it can't be done with a script in this version: say
+  so, and suggest asking for a new `sn` call instead of working around `sn`.
+- Built-in objects are frozen while scripts run: `Array.prototype.x = …` fails. Setting `toString`,
+  `name` or `message` on your own objects and errors works.
+- A script nobody has run yet in its current version is marked **new** in the Scripts tab, with a hint to
+  read what it declares. When you hand someone a script, tell them what its header declares and why.
+
 ## Output files
 
 `sn.out.write` writes text files (CSV, Markdown, JSON, TXT) into `EXPORT/SuperRunner/Outputs/<script>/`

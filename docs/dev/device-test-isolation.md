@@ -1,0 +1,39 @@
+# Device test: checked scripts (design-script-isolation.md, X1, X2, X5)
+
+On the A5 X, with the release build. Covers the device questions of step X0 that a script can answer
+(X0-1, X0-2, X0-3, X0-5, X0-6). X0-4 (native dialog for the policy) and X0-7 (`ses`) are separate.
+
+## 1. Probes
+
+Copy `docs/dev/escape-probes/*.js` to `EXPORT/SuperRunner/Scripts/`, open a test note, open SuperRunner.
+
+| # | Check | Expected |
+|---|---|---|
+| 1 | Scripts tab, Probe 1 | "● error"; the right side says "Won't run: This script tries to get around SuperRunner's checks. line 4: Function can't be used in scripts: …"; Run disabled |
+| 2 | The other probes before their first run | "new" instead of "never"; the right side has the "New script" line |
+| 3 | Run Probe 2 | Stops at once: "This script tries to get around SuperRunner's checks. building code at run time isn't allowed", line 7; Log has `before`, no `caught`, no `after`; no Changes |
+| 4 | Run Probe 3 | Same, line 6 |
+| 5 | Run Probe 4 | Runs to the end; every line starts with `ok`; send the two `info` lines (stack format, prepareStackTrace) |
+| 6 | Scripts tab after the runs | Probes 2–4 show their run time, not "new"; `EXPORT/SuperRunner/settings.json` has `seenScripts` |
+| 7 | Edit Probe 4 (add a space), Reload | "new" again |
+| 8 | Any run log | Header has `isolation: checked` |
+
+If a run says "SuperRunner couldn't secure scripts on this device (…)", note the text in brackets: that is
+the self-check (X0-5) and decides how to go on.
+
+## 2. Everything else still works (X0-2)
+
+The built-ins are frozen after the first run, for the rest of the process. Run the whole of
+`device-test-0.2.md` again in one session, **after** running Probe 4 first, and also try:
+
+- the Settings tab (policy editor, folder picker, time limit), Help with links and Back;
+- Apply, Undo, Go to, Cancel during a long run;
+- close SuperRunner, open it again from another note, run again.
+
+Anything that worked before and fails now ("Cannot assign to read only property …", a red screen) is a
+hardening problem: note the screen, the action and the app log.
+
+## 3. First start
+
+Clear the plugin's data (or install fresh): the first-start screen has the new paragraph "Scripts are
+checked before they run, …".

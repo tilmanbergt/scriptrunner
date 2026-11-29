@@ -84,8 +84,12 @@ Then on the Supernote: **Settings → Plugins → Add plugin → SuperRunner**, 
 - Scripts never write to notes: they propose, you apply. Apply refuses if the note changed meanwhile.
 - While a script runs, SuperRunner writes only inside `EXPORT/SuperRunner/`.
 - A script gets only what it declares, and only if your settings allow it.
-- Scripts run in the plugin, not in a sandbox: SuperRunner guards against mistakes, but a script
-  written to get around it could. Only run scripts you trust.
+- Scripts are checked before and while they run: a script that tries to get around these rules
+  (code built from text, SuperRunner's internals, changing JavaScript's built-ins) doesn't run, and the
+  message says "This script tries to get around SuperRunner's checks." with the line.
+- Nothing leaves the device (no network) and no files are deleted; the Supernote itself enforces both.
+- The checks are strong layers, not a proof: read what a shared script declares and look at its changes
+  before Apply. See [Scripts from others](docs/user/scripts-from-others.md).
 
 ## For developers
 

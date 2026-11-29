@@ -6,6 +6,7 @@
 import {Rights} from '../domain/rights';
 import {fallbackName, parseRights, parseScriptHeader, parseUses} from '../domain/scriptHeader';
 import {ensureFolders, listScripts, PermissionMissing, readScript} from '../supernote/superRunnerFile';
+import {sha256Hex} from '../domain/sha256';
 import {errorMessage} from '../utils/errorMessage';
 import {prepareLibraries} from './libraries';
 import {SN_VERSION} from './snApi';
@@ -22,6 +23,8 @@ export interface ScriptEntry {
   problem: string | null;
   /** What the script declares (null when its header is broken or unreadable). */
   rights: Rights | null;
+  /** sha256 of the source (null when unreadable). */
+  sha256: string | null;
 }
 
 export type CatalogResult =
@@ -69,6 +72,7 @@ export async function loadCatalog(): Promise<CatalogResult> {
         source,
         problem,
         rights,
+        sha256: source === null ? null : sha256Hex(source),
       });
     }
     return {ok: true, scripts, foldersReady};

@@ -102,7 +102,9 @@ export const NOTE_API: ApiEntry[] = [
 export const ELEMENT_KINDS = ['stroke', 'title', 'picture', 'textbox', 'link', 'geometry', 'star', 'other'] as const;
 
 /**
- * Globals a script must not use: no network, no modules, no timers, no code from text. Some are hidden
- * from scripts (scriptTransform.ts SHADOWED_GLOBALS); validate.js flags all of them.
+ * Globals a script must not use beyond the isolation rules (isolationRules.ts, which SuperRunner
+ * refuses before a script runs): timers and Node's process. validate.js flags both lists.
  */
-export const FORBIDDEN_GLOBALS = ['fetch', 'XMLHttpRequest', 'WebSocket', 'require', 'eval', 'Function', 'setTimeout', 'setInterval', 'globalThis', 'global', 'window', 'process'] as const;
+export const FORBIDDEN_GLOBALS = ['setTimeout', 'setInterval', 'process'] as const;
+
+export {FORBIDDEN_IDENTIFIERS, FORBIDDEN_MEMBERS, RESERVED_PREFIX} from './isolationRules';

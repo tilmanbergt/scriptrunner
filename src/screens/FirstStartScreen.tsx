@@ -52,6 +52,10 @@ export default function FirstStartScreen({onDone}: Props): React.JSX.Element {
         While a script runs, it writes only its log, to EXPORT/SuperRunner/Logs. It changes a note only when you tap
         Apply, and only the changes you kept checked.
       </Text>
+      <Text style={styles.body}>
+        Scripts are checked before they run, also scripts you got from someone else: they can only propose changes.
+        Nothing a script does leaves your device.
+      </Text>
       <Text style={styles.hint}>The Supernote asks twice next: for reading, then for writing.</Text>
       {refused ? <Text style={styles.refused}>{refused}</Text> : null}
       <View style={styles.actions}>

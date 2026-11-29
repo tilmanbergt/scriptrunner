@@ -60,6 +60,8 @@ export function formatRunLogHeader(p: {
   declared?: string;
   /** Libraries used: "std 0.1.0 (bundled, sha256 77ab…)" (libraries LR7). */
   uses?: string;
+  /** How the script ran: "checked" (design-script-isolation.md §4.7). */
+  isolation?: string;
 }): string {
   const lines = [
     '# SuperRunner run log',
@@ -71,6 +73,7 @@ export function formatRunLogHeader(p: {
   if (p.policy) {lines.push(`policy: ${p.policy}`);}
   if (p.declared) {lines.push(`declared: ${p.declared}`);}
   if (p.uses) {lines.push(`uses: ${p.uses}`);}
+  if (p.isolation) {lines.push(`isolation: ${p.isolation}`);}
   return lines.join('\n');
 }
 

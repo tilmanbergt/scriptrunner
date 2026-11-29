@@ -18,6 +18,7 @@ import {getCurrentFile, isNotePath} from '../supernote/hostContext';
 import {ensureFileReadPermission} from '../supernote/pluginPermissions';
 import {loadCatalog, ScriptEntry} from '../runner/scriptCatalog';
 import {getPolicy, subscribePolicy} from '../runner/policyStore';
+import {hasRunBefore, subscribeSettings} from '../runner/settingsStore';
 import {useEinkRefreshOnLoad} from '../utils/screenRefresh';
 
 interface Props {
@@ -40,6 +41,11 @@ function rowCaption(s: ScriptEntry, fit: Fit | null): string {
   return s.desc ?? s.file;
 }
 
+/** A script that has never run on this device in this version (isolation design §1.4). */
+function isNew(s: ScriptEntry): boolean {
+  return s.sha256 !== null && !hasRunBefore(s.file, s.sha256);
+}
+
 const ROW_HEIGHT = 64;
 const SOURCE_ROW_HEIGHT = 22;
 
@@ -54,6 +60,7 @@ export default function ScriptsScreen({onRun, lastRuns, running, onOpenSettings}
   useEinkRefreshOnLoad(loading);
   const [, setPolicyTick] = useState(0);
   useEffect(() => subscribePolicy(() => setPolicyTick(t => t + 1)), []);
+  useEffect(() => subscribeSettings(() => setPolicyTick(t => t + 1)), []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -97,7 +104,8 @@ export default function ScriptsScreen({onRun, lastRuns, running, onOpenSettings}
             const on = s.file === selected;
             const last = lastRuns[s.file];
             const fit = fitOf(s.rights, note);
-            const flagged = !!s.problem || fit?.kind === 'exceeds';
+            const fresh = !s.problem && fit?.kind !== 'exceeds' && isNew(s);
+            const flagged = !!s.problem || fit?.kind === 'exceeds' || fresh;
             return (
               <Pressable onPress={() => setSelected(s.file)} style={[styles.row, {borderColor}, on && styles.rowOn]}>
                 <View style={styles.rowText}>
@@ -107,7 +115,7 @@ export default function ScriptsScreen({onRun, lastRuns, running, onOpenSettings}
                   </Text>
                 </View>
                 <Text style={[styles.rowMeta, on && styles.onText, flagged ? styles.bold : null]}>
-                  {s.problem ? '● error' : fit?.kind === 'exceeds' ? '● too much' : last ? clockTime(last) : 'never'}
+                  {s.problem ? '● error' : fit?.kind === 'exceeds' ? '● too much' : fresh ? 'new' : last ? clockTime(last) : 'never'}
                 </Text>
               </Pressable>
             );
@@ -151,6 +159,9 @@ export default function ScriptsScreen({onRun, lastRuns, running, onOpenSettings}
               />
             ) : null}
             {currentFit?.kind === 'depends' ? <StatusLine text={`Runs only on notes in ${currentFit.folders.join(', ')}.`} /> : null}
+            {!current.problem && !blocked && isNew(current) ? (
+              <StatusLine text="New script: it hasn't run here in this version. Check what it declares above; it can only propose changes, and you see each one before Apply." strong />
+            ) : null}
             <View style={styles.source}>
               <PagedSection<{n: number; text: string}>
                 header="Script"

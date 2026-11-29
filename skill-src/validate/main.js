@@ -1,6 +1,7 @@
 // ---- validate.js main (hand-written part, skill-src/validate/main.js) ----
 // Checks a SuperRunner script before it goes to the device: syntax, header and rights (the plugin's own
-// parser, generated in above), libraries, calls that don't exist, globals that aren't allowed, 0-based pages.
+// parser, generated in above), libraries, calls that don't exist, the isolation rules and globals that
+// aren't allowed, 0-based pages.
 //   node validate.js my-script.js [more.js …]      exit code 1 when a script has an error
 
 function lineOf(source, index) {
@@ -19,9 +20,9 @@ function validate(source) {
   else for (const name of uses.names) if (!LIBRARIES[name]) errors.push(`@use ${name}: SuperRunner has no library "${name}" (it has: ${Object.keys(LIBRARIES).join(', ')})`);
 
   try {
-    // Built from text, so a transpiler that rewrites async functions (as in tests) leaves it alone.
-    const AsyncFunction = new Function('return (async function () {}).constructor')();
-    new AsyncFunction('sn', source);
+    // Compiled, not run: the script as the body of an async function, as SuperRunner treats it. Built
+    // from text, so a transpiler that rewrites async functions (as in tests) leaves it alone.
+    new Function(`"use strict"; return async function (sn) {\n${source}\n};`);
   } catch (e) {
     errors.push(`syntax: ${e.message}`);
   }
@@ -35,6 +36,24 @@ function validate(source) {
   }
   for (const m of code.matchAll(/\bsn\.use\(\s*['"]([^'"]+)['"]\s*\)/g)) {
     if (!uses.ok || !uses.names.includes(m[1])) errors.push(`line ${lineOf(source, m.index)}: sn.use("${m[1]}") needs // @use ${m[1]} in the header`);
+  }
+  // The isolation rules (src/domain/isolationRules.ts), as SuperRunner applies them before a run. A
+  // text scan, not SuperRunner's syntax-tree check: a name the script declares itself is let through.
+  const words = code.replace(/(['"])(?:\\.|(?!\1)[^\\\n])*\1|`(?:\\.|[^\\`])*`/g, m => m.replace(/[^\n]/g, ' '));
+  const declares = name => new RegExp(`\\b(?:let|const|var|function|class)\\s+${name}\\b|[(,]\\s*${name}\\s*[,)=]`).test(words);
+  const isolation = (index, problem) => (problem.escape ? `${ISOLATION_PREFIX} ` : '') + `line ${lineOf(source, index)}: ${problem.message}`;
+  for (const name of Object.keys(FORBIDDEN_IDENTIFIERS)) {
+    if (declares(name)) continue;
+    for (const m of words.matchAll(new RegExp(`(^|[^.\\w$])(${name})(?![\\w$])(?!\\s*:)`, 'g'))) {
+      errors.push(isolation(m.index + m[1].length, identifierProblem(name)));
+    }
+  }
+  for (const m of words.matchAll(new RegExp(`(^|[^.\\w$])(${RESERVED_PREFIX}[\\w$]*)`, 'g'))) {
+    errors.push(isolation(m.index + m[1].length, identifierProblem(m[2])));
+  }
+  for (const name of FORBIDDEN_MEMBERS.keys()) {
+    const re = new RegExp(`\\.\\s*${name}(?![\\w$])|\\[\\s*(['"\`])${name}\\1\\s*\\]`, 'g');
+    for (const m of code.matchAll(re)) errors.push(isolation(m.index, memberProblem(name)));
   }
   for (const g of FORBIDDEN_GLOBALS) {
     const re = new RegExp(`(^|[^.\\w$])${g}\\s*[(.\\[]`, 'g');

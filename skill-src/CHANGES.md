@@ -15,3 +15,7 @@ The top section is copied into the skill's SKILL.md as "What changed in this ver
 - Time limit adjustable in Settings (1-30 minutes).
 - Protected (encrypted) notes are left out of `sn.notes()` and never read or changed.
 - The description (`// @desc`, may take several lines) is shown in full above the script.
+- Scripts are checked before they run: `Function`, `eval`, `globalThis`, `require`, `Reflect`, `Proxy`,
+  `__` names, `.constructor`, `.prototype`, `.__proto__`, writes to globals, `import()`, `with` and
+  `debugger` are refused with the line; built-ins are frozen. `validate.js` checks the same.
+- A script that hasn't run in its current version is marked "new" in the Scripts tab.

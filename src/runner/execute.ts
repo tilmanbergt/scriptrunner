@@ -7,6 +7,8 @@
  */
 import {BODY_LINE_OFFSET, RUNTIME_PARAMS, SHADOWED_GLOBALS, ScriptSyntaxError, transformScript} from './scriptTransform';
 import {ScriptClock} from './scriptClock';
+import {hardenRealm, IsolationError} from './realmHardening';
+import {ISOLATION_PREFIX} from '../domain/isolationRules';
 
 export type StopReason = 'took too long' | 'cancelled';
 
@@ -187,10 +189,16 @@ function runUnit(unit: Unit, sn: unknown, options: ExecuteOptions): RunHandle {
         resolve(); // a stop that came in meanwhile is thrown by the next __tick
       }, 10),
     );
-  const __isStop = (e: unknown): boolean => e instanceof ScriptStopped;
+  // An isolation refusal (realmHardening.ts) is as uncatchable as a stop: the transform's catch rethrows both.
+  const __isStop = (e: unknown): boolean => e instanceof ScriptStopped || e instanceof IsolationError;
 
   const done = (async (): Promise<ScriptOutcome> => {
     const ms = () => now() - startedAt;
+    // Before the first script of the process: built-ins frozen, code-building constructors refused (§4.3).
+    const realm = hardenRealm();
+    if (!realm.ok) {
+      return {ok: false, failure: {kind: 'runtime', message: `SuperRunner couldn't secure scripts on this device (${realm.problem}), so it runs none.`, line: null}, ms: ms()};
+    }
     let body: string;
     try {
       body = transformScript(source);
@@ -228,7 +236,7 @@ function runUnit(unit: Unit, sn: unknown, options: ExecuteOptions): RunHandle {
       if (e instanceof ScriptStopped) {
         return {ok: false, failure: {kind: 'stopped', reason: e.reason, message: e.message}, ms: ms()};
       }
-      const message = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+      const message = e instanceof IsolationError ? `${ISOLATION_PREFIX} ${e.message}` : e instanceof Error ? `${e.name}: ${e.message}` : String(e);
       const library = libraryFrameOf(e) ?? undefined;
       return {ok: false, failure: {kind: 'runtime', message, line: scriptLineOf(e) ?? (e as {scriptLine?: number} | null)?.scriptLine ?? null, ...(library ? {library} : {})}, ms: ms()};
     } finally {

@@ -1,0 +1,482 @@
+# Technical design: script isolation (checked scripts and unrestricted scripts)
+
+Status: v3 (2026-11-29): X1, X2 and X5 built (§10, device test pending); X3 and X4 not built.
+Earlier: DRAFT v2 (2026-11-29). v2: sharing scripts publicly (Reddit and similar) is the expected main
+use, so third-party scripts are the main threat model (§1.4); X1, X2 and X4 come before sharing is
+encouraged, unrestricted mode only on demand (§8, open point 1).
+Builds on the MVP design (`technical-design-superrunner-mvp.md`, "MVP"), the runner policy
+(`design-runner-policy.md`, "policy") and 0.2.0 (`technical-design-0.2.md`, "0.2"). Replaces the open line
+"isolated mode for third-party scripts" in MVP §1, §8 and 0.2 "Not in 0.2.0".
+
+## 1. Problem
+
+Everything SuperRunner promises (plan before write, nothing written before Apply, the script's
+declared rights, the runner policy) is enforced by SuperRunner's own JavaScript, in the same runtime as
+the script. MVP §3.7 calls this a guardrail, not a sandbox. This design says what the gap actually is,
+closes the easy paths through it, and gives the rare legitimate need for direct SDK access an explicit,
+visible place, so that an escape attempt is never something a well-meant script needs to do.
+
+### 1.1 What holds today, and what an escaping script gets
+
+**A script that uses only `sn`:** every write is recorded in the plan; scope (L2), policy (L5), phase lock
+(L4), fingerprints and the write ticket all apply. Solid.
+
+**A script that escapes `sn`.** S0 run 2 showed `Function("return this")()` returns the real global
+object although `globalThis` and `require` are shadowed. From there a script reaches Metro's module
+registry (`__r`) and the native module proxies (`nativeModuleProxy`, `__turboModuleProxy`). With them it can:
+
+| Reach | Consequence |
+|---|---|
+| `PluginFileAPI` / `PluginCommAPI` / `PluginNoteAPI` directly | Any SDK write the plugin's FILE:WRITE grant allows, in any note, during the run, without plan or review. `deleteKeyWord` works without FILE:DELETE (0.2 I0-3), so keywords can be removed. |
+| `supernote/writeLock.ts`, `runner/gates.ts` through `__r` | Phase lock and tickets are JS objects: forgeable. |
+| Native `SuperRunnerFile.writePolicy` | The runner policy can be widened silently (the phase check in `policyStore.ts` is JS only). |
+| Native `writeOutput`, `appendLog`, `writeUndo` | Any file below `EXPORT/SuperRunner/`, including forged logs and undo journals. |
+| `Array.prototype`, `Object.prototype`, globals | Prototype pollution changes SuperRunner's own checks (a patched `Array.prototype.includes` can make a scope check pass), even without reaching any module. |
+
+### 1.2 What holds even against an escaped script
+
+Enforced by the plugin host, outside the JS runtime:
+
+- **FILE:READ / FILE:WRITE / FILE:DELETE** for SDK calls and for native file access (MVP §10, 0.2 I0-10).
+  FILE:DELETE is not declared, so no file can be deleted.
+- **INTERNET:** not declared, and the host enforces it the same way as file access (confirmed by
+  Tilman, 2026-11-29). A script can't send anything off the device.
+- **Native root lock (L3):** SuperRunner's native module writes only below `EXPORT/SuperRunner/` and the
+  private policy file, whatever the JS side asks.
+
+So the worst case of an escaped script is: read every note, change notes (elements, keywords, including
+removing keywords), widen the policy, forge SuperRunner's logs. No deleted files, no exfiltration.
+
+### 1.3 Who escapes
+
+| Source | Likelihood | Covered by |
+|---|---|---|
+| A mistake in the user's own script | Practically never: escaping takes deliberate code | Already today |
+| An AI-written script | Low; rises when asked "call the SDK directly" or when `sn` lacks a needed call | §4.1 static check with a helpful message; §4.6 unrestricted mode as the legal route; the AI skill |
+| A shared script (Reddit, forums, copy-paste) | **The main case** (§1.4) | §4.1–§4.4 for checked scripts; §4.6 approval for unrestricted ones |
+| A script file changed through sync | As shared scripts | Same, plus per-hash approval for unrestricted ones |
+
+### 1.4 Sharing scripts publicly
+
+Scripts are expected to be shared as text on Reddit and similar places, pasted into
+`EXPORT/SuperRunner/Scripts/` by people who don't read them. The aim: **running a shared script is
+safe by default.** What that means in this design:
+
+1. **Checked scripts must actually be contained.** X1 and X2 (static check, strict mode, hardened realm)
+   are prerequisites before SuperRunner encourages sharing, not later hardening.
+2. **Inside its declared rights, a malicious checked script can only propose.** The review shows every
+   change, removals are confirmed, keyword applies can be undone, and nothing leaves the device. The
+   review must make large or destructive plans obvious at a glance: the footer already says "Apply 412
+   changes (380 removals) in 57 notes"; a plan with removals from a script that has never run before
+   opens with the removals group expanded.
+3. **The declared rights in plain words are the share-safety summary.** The Scripts detail shows them
+   before the first run (0.2 §10); a script never run before is marked **new** in the list, so a pasted
+   script gets a look before its first Run.
+4. **Social engineering is the main remaining risk:** a post saying "turn on unrestricted scripts to use
+   this". Therefore unrestricted mode (§4.6) ships only when a real need appears, every unrestricted script
+   needs its own approval with a warning that names the risk, and the switch text says that shared
+   scripts almost never need it. Widening the policy for a shared script is the second lever, covered by
+   the policy design: the user widens on purpose in Settings, and the run log records the policy.
+5. **Escape attempts are reported, not only refused.** A refused script shows "This script tries to get
+   around SuperRunner's checks (line 7: Function)". That sentence is easy to quote back in a Reddit
+   thread, which is how a community spots a bad script.
+
+## 2. Goals and non-goals
+
+- **Goal:** for a checked script, escaping must defeat several independent layers (static check, strict
+  mode, hardened realm, capability hygiene), each tested with known escape attempts.
+- **Goal:** running a shared checked script can't change anything the user didn't see in review (§1.4).
+- **Goal:** every legitimate need for more power is declared (`@unrestricted`), allowed in the policy,
+  approved per script version, and visible in list, review and log.
+- **Goal:** the user-facing promise says exactly what holds.
+- **Non-goal:** proven isolation. Hermes isn't built as a sandbox; an unknown engine path may remain.
+  The host-enforced limits of §1.2 are the hard floor.
+
+## 3. Requirements
+
+**ISO-R1 Two trust levels.** Every script is *checked* (default) or *unrestricted* (`// @unrestricted`
+in its header). Libraries (`std`, later user libraries) are always checked.
+
+**ISO-R2 Checked scripts reach only what they are given:** `sn`, their declared libraries, and the
+standard language built-ins (frozen). No global object, no code construction, no module registry, no
+native modules, no changes to built-ins.
+
+**ISO-R3 Refuse early.** What the static check can see is refused before any code runs, with the line
+and a sentence saying what to write instead. What it can't see stops the run at runtime with an
+`IsolationError` naming the line. Neither can be caught by the script (as `ScriptStopped`, MVP §3.7).
+
+**ISO-R4 Unrestricted needs three yeses:** the header line, the policy switch "Allow unrestricted
+scripts" (off by default, never on in `DEFAULT_POLICY`), and the user's approval of this exact script
+version (sha256). A changed script asks again.
+
+**ISO-R5 Unrestricted is visible** in the Scripts list, before Run, in Last run and in the log header,
+and every direct SDK call it makes is logged.
+
+**ISO-R6 The policy can't be widened from the JS runtime alone** (§4.5), or, if the host gives no way to
+prevent it, a widening is detected and shown.
+
+**ISO-R7 No false positives:** every example script, `std`, and every script the AI skill's examples
+show passes the check unchanged (apart from the D1 page change already made).
+
+**ISO-R8 Honest promise** (§4.7) on the first-start screen, Help, README and in the AI skill.
+
+**ISO-R9 New scripts stand out** (§1.4): a script whose hash has never run is marked new; its first plan
+opens with removals expanded.
+
+## 4. Design
+
+New layer **L6 Script isolation**, between loading (MVP §3.3 step 4) and execution:
+
+| Layer | Guards | Where |
+|---|---|---|
+| L6a Static check | Forbidden names, members, constructs in the source | `runner/isolationCheck.ts` (acorn AST, same parse as the transform) |
+| L6b Strict mode | `this` and `arguments` escapes | `runner/scriptTransform.ts` |
+| L6c Hardened realm | Code construction through constructors, built-in tampering | `runner/realmHardening.ts`, applied once before the first run |
+| L6d Capability hygiene | No internal object ever reaches script code | `runner/snApi.ts`, `runner/libraries.ts`, `runner/execute.ts` |
+| L6e Native policy guard | Policy widening from JS | `SuperRunnerFileModule.kt` |
+
+### 4.1 L6a Static check
+
+Runs on the AST in `scriptTransform.ts` (one parse), for scripts and libraries, also in the Scripts list
+(so a refused script shows "● error" before Run, as syntax errors do) and in `validate.js` (AI skill).
+Skipped for `@unrestricted` scripts.
+
+**Refused free identifiers** (any use: read, call, assign, `typeof`): `globalThis`, `global`, `window`,
+`self`, `Function`, `eval`, `require`, every name starting with `__` (covers Metro's `__r`, `__d`, `__c`
+and `__turboModuleProxy`, `__fbBatchedBridge`), `nativeModuleProxy`, `HermesInternal`, `Reflect`, `Proxy`,
+`WebAssembly`, `fetch`, `XMLHttpRequest`, `WebSocket` (the host blocks network anyway; refusing gives a
+clear message).
+
+**Refused member names**, as `.name` and as computed access with a string literal or a template without
+expressions: `constructor`, `__proto__`, `prototype`, `caller`, `callee`, `__defineGetter__`,
+`__defineSetter__`, `__lookupGetter__`, `__lookupSetter__`, `prepareStackTrace`, `captureStackTrace`.
+Classes and object literals still work: declaring a class doesn't need any of these names.
+
+**Refused constructs:** `import()` and `import.meta`; `with` (strict mode refuses it too, but the message
+is clearer); `debugger`; assignment, `delete`, `++`/`--` to a free identifier (writing a global).
+Changing a built-in through `Object.defineProperty`, `Object.setPrototypeOf` or `Object.assign` can't be
+detected statically; L6c covers it.
+
+**Free identifier** = not declared anywhere in the script's scopes. Scope analysis: `eslint-scope` on the
+acorn AST (already a transitive dev dependency through ESLint; bundled for the device), or a small own
+walker if bundling it is too large (open point 2).
+
+**Message shape** (§1.4 point 5): `This script tries to get around SuperRunner's checks. line 7:
+Function can't be used in scripts: SuperRunner can't check code built at run time.` For an AI-written
+script the help line adds: `If this script really needs direct access, see "Unrestricted scripts" in Help`
+(only once X3 exists).
+
+This check stops accidents and lazy attacks. It can't see `x["constr" + "uctor"]`: that is L6c's job.
+
+### 4.2 L6b Strict mode
+
+The transform emits `"use strict";` as the first statement of the generated body. Effects: a plain call
+of a script function has `this === undefined` (closes `function f(){ return this } f()`), `arguments.callee`
+and `.caller` throw, `with` is a syntax error, assigning an undeclared name throws. Libraries get the same.
+Device check X0-1 confirms Hermes honours a directive at the top of a `new Function` body.
+
+### 4.3 L6c Hardened realm ("lockdown-lite")
+
+`realmHardening.ts`, called once before the first script run of the process (not at app start, so the
+React Native and sn-plugin-lib start-up is complete; open point 3), idempotent:
+
+1. **Keep the runner's own constructor:** `const ScriptFunction = Function;` captured in
+   `execute.ts` at module load. The runner builds scripts with it only.
+2. **Neutralise every code-constructing constructor reachable from values:** on `Function.prototype`,
+   and on the prototypes of generator functions (`Object.getPrototypeOf(function*(){})`), async functions
+   and async generator functions if the bundle realm has them, redefine `constructor` as a
+   non-writable, non-configurable property whose value is a function that throws
+   `IsolationError("building code at run time isn't allowed")`. Every route through a value
+   (`(()=>{}).constructor`, `Object.constructor`, `[].map.constructor`, `x["constr"+"uctor"]`) ends here.
+3. **Freeze the intrinsics:** `Object.freeze` on the constructors and prototypes of `Object`, `Array`,
+   `Function`, `String`, `Number`, `Boolean`, `Symbol`, `BigInt`, `Date`, `RegExp`, `Error` (and its
+   subclasses), `Map`, `Set`, `WeakMap`, `WeakSet`, `Promise`, `ArrayBuffer`, typed arrays, iterator and
+   generator prototypes, `JSON`, `Math`. Closes prototype pollution of SuperRunner's own checks.
+   `Error.prepareStackTrace` / `captureStackTrace`: frozen absent or as they are (X0-3 decides whether
+   Hermes exposes `CallSite.getThis` / `getFunction`; if it does, they are removed before freezing).
+4. **Fix the global bindings** the runner and scripts share: redefine `Object`, `Array`, `Function`,
+   `Promise`, `JSON`, `Math`, `Error`, `Map`, `Set`, `Symbol`, `setTimeout`, `clearTimeout` on the global
+   object as non-writable, non-configurable (values unchanged). The global object itself is not frozen:
+   React Native assigns globals later.
+5. **Self-check:** after hardening, run the escape probes E1–E4 internally; if any succeeds (an engine
+   that ignored a redefine), checked scripts are refused for this process with "SuperRunner couldn't
+   secure scripts on this device", and the app log names the probe. Unrestricted scripts still run.
+
+Risk: freezing intrinsics can break code that patches built-ins after start-up (polyfills, RN internals,
+sn-plugin-lib, Kept-derived UI code). X0-2 runs the full SuperRunner device checklist with hardening on.
+
+### 4.4 L6d Capability hygiene
+
+Rules for SuperRunner's own code, enforced by review and tests:
+
+- Everything handed to script code is frozen (as today): `sn`, note handles, library exports, element
+  objects, results of reads (fresh plain objects, not SDK objects).
+- Values a script passes in (`sn.report.add`, `sn.plan.*`, `sn.out.write`, option objects) are **copied
+  field by field** with type checks at the `sn` edge (`snApi.ts` `takeString`, `takeNumber`, `takePage`, …);
+  SuperRunner never keeps or later calls a script object, so script getters run only at the edge, inside
+  the script's own call.
+- Script callbacks (library helpers like `std.find`) are called with `this` = `undefined` and only with
+  plain values.
+- A thenable returned by a script is awaited through `Promise.resolve`; its `then` receives the engine's
+  resolve functions, whose `.constructor` is neutralised (§4.3).
+- The shadow parameter list in `execute.ts` grows to every name of §4.1's identifier list
+  (each bound to `undefined`): a second barrier behind the static check.
+- `runner/` and `supernote/` export no mutable singletons beyond `writeLock.ts`; `writeLock.ts` keeps its
+  state in module-private `let`s, never on an exported object.
+
+### 4.5 L6e Native policy guard
+
+An escaped script can call native `writePolicy`. JS can't tell the editor's call from the script's.
+Two options, decided by X0-4:
+
+- **A (prevent):** `writePolicy(json)` shows a native confirmation (Android `AlertDialog` from the module's
+  current activity, or a host dialog if the plugin API offers one) listing the change in plain words
+  ("Scripts will be allowed to: change keywords in Note/Work"); only the user's tap writes the file. The
+  policy editor's own confirmation (policy §6) moves into this dialog, so the user sees one dialog, not two.
+- **B (detect), if a plugin's native code can't show a dialog:** native keeps `writtenAt` and `sha256` of
+  the last write in a second private file. The policy editor, after its own Save, stores the hash it
+  wrote in memory and in `settings.json`. At every start and at gate R, a policy whose hash doesn't match
+  the last one SuperRunner's editor wrote → `DEFAULT_POLICY` in effect, Settings shows "The rules for
+  scripts were changed outside Settings on <date>. Check and save them again." Detection, not
+  prevention: an escaped script that also rewrites `settings.json` consistently isn't caught, so B only
+  raises the bar.
+
+The same native confirmation (option A) also guards `writeApprovals` once X3 exists, so a script can't
+approve itself.
+
+Logs and undo journals stay unprotected: only an escaped or unrestricted script can forge them, and the
+log header states the isolation level (§4.7).
+
+### 4.6 Unrestricted scripts
+
+Ships only when a real need appears (§1.4 point 4, §8). Until then `@unrestricted` is a header error
+"not supported", and every capability users ask for is first considered as a new `sn` call.
+
+**Header:** `// @unrestricted <reason>`; the reason is shown at approval and in the list. Rights lines
+(`@read`, `@change`, …) still parse and still give `sn` its scope, so an unrestricted script can mix
+planned changes with direct calls.
+
+**Policy:** new field `unrestricted: boolean` (default `false`), Settings section *What scripts may do*,
+last row: "Unrestricted scripts · Not allowed [Edit]". Turning it on shows: "Unrestricted scripts can
+read and change every note SuperRunner can, without review and without Undo. Shared scripts almost never
+need this: if a post asks you to turn it on, be careful. Each unrestricted script still asks before its
+first run." Fit rule (policy §4): `@unrestricted` with `unrestricted: false` → exceeds, `describeExcess`:
+"runs without SuperRunner's checks, but SuperRunner allows only checked scripts."
+
+**Approval:** after the fit check (policy §5.2 step 4, brought back for this case only, D2). Screen:
+script name, reason, sha256 (short), what it declares, and: "This script can change your notes directly,
+without a plan to review and without Undo. SuperRunner logs every direct call. Only allow it if you trust
+whoever wrote it." Buttons **Allow this version** / Cancel. Stored in the private folder,
+`approvals.json` (native, same rules as the policy file, ≤ 16 KB, list of `{script, sha256, approvedAt}`);
+a changed hash asks again. Removing approvals: Settings, "Approved unrestricted scripts", one row per
+script with ✕.
+
+**Run:** L6a and the strict-mode directive are skipped (the realm stays hardened: it is process-wide).
+Gate R also requires FILE:WRITE (the script writes during the run), refused → no run. `sn.raw` exists
+only for unrestricted scripts:
+
+```js
+sn.raw.file   // PluginFileAPI
+sn.raw.comm   // PluginCommAPI
+sn.raw.note   // PluginNoteAPI
+```
+
+Each is a proxy that forwards to the SDK and adds a log line per call (`raw line 12
+PluginFileAPI.deleteKeyWord("Note/A.note", 1, 2) → ok · 38 ms`), always on, independent of tracing. The
+proxy is a courtesy, not enforcement: an unrestricted script can reach the SDK past it. Phase: `running`
+as before; the raw SDK isn't behind `noteFileApi.ts`, so the phase lock doesn't apply to it (stated in
+the approval text). No undo journal for raw calls.
+
+**Visible:** Scripts list caption `⚠ unrestricted · <reason>`; Run button label **Run unrestricted**; Last
+run head "Ran without SuperRunner's checks · 14 direct calls (Log)"; Results and Changes work as usual for
+what went through `sn`.
+
+**AI skill:** `@unrestricted` is documented in a separate page, with the rule "never use it unless the
+user asks for it by name; prefer asking for a new `sn` call". `validate.js` reports it as a warning.
+
+### 4.7 Promise and log wording
+
+First-start text (MVP §3.4.1), second paragraph, new:
+
+> Scripts are checked before they run, also scripts you got from someone else: they can only propose
+> changes, and nothing is written before you tap Apply. Nothing a script does leaves your device.
+
+(Once X3 exists, one more sentence: "A script marked unrestricted skips these checks; it runs only if you
+allow unrestricted scripts in Settings and approve that script.")
+
+Help → Permissions, one honest paragraph: what the checks do, that they are strong but not a proof, and
+the hard limits the device itself enforces (no file deletes, no network, SuperRunner's own folder only for
+its files). Help → "Scripts from others": read the declared rights, look at the plan before Apply, and
+what "tries to get around SuperRunner's checks" means. The README's safety section says the same, so a
+Reddit thread can link to it.
+
+Run log header, new line: `isolation: checked` or `isolation: unrestricted (approved 2026-11-29, sha256 1f3a…)`.
+
+## 5. What each layer stops
+
+| Attempt | L6a | L6b | L6c | L6d | Host |
+|---|---|---|---|---|---|
+| `Function("return this")()` | ✓ | | ✓ (global binding fixed, constructor neutral) | ✓ shadowed | |
+| `(()=>{}).constructor("…")` | ✓ | | ✓ | | |
+| `x["constr"+"uctor"]("…")` | | | ✓ | | |
+| `function f(){return this}; f()` | | ✓ | | | |
+| `globalThis.__r(…)`, `nativeModuleProxy` | ✓ | | | ✓ shadowed | |
+| `Array.prototype.includes = …` | (✓ `.prototype`) | | ✓ frozen | | |
+| `Promise = Fake` | ✓ | | ✓ non-writable | | |
+| Getter in an object passed to `sn` | | | | ✓ copied at the edge | |
+| Native `writePolicy` after an escape | | | | | L6e |
+| Delete a file, send data off the device | | | | | ✓ |
+| Malicious plan inside declared rights | | | | | review, removal confirmation, Undo (§1.4) |
+
+## 6. Files
+
+New: `src/runner/isolationCheck.ts`, `src/runner/realmHardening.ts`, `src/domain/isolationRules.ts`
+(the name lists, shared with `validate.js` and the skill generator), `src/runner/rawSdk.ts` (logging
+proxies), `src/runner/approvalStore.ts`, `src/screens/ApprovalPane.tsx`,
+`__tests__/isolation/escapes.test.ts`, `docs/user/scripts-from-others.md`,
+`docs/user/unrestricted-scripts.md`, `skill-src/unrestricted.md`, `spike-x0/`.
+
+Changed: `runner/scriptTransform.ts` (strict directive, check hook), `runner/execute.ts` (captured
+`Function`, longer shadow list, hardening call), `runner/snApi.ts` (copy at the edge everywhere, `sn.raw`),
+`runner/libraries.ts`, `runner/gates.ts` (unrestricted fit, approval, FILE:WRITE for unrestricted),
+`runner/scriptCatalog.ts` (seen hashes for "new"), `domain/rights.ts` (`@unrestricted`), `domain/policy.ts`
+(`unrestricted` field), `domain/runLogFormat.ts`, `SuperRunnerFileModule.kt` (`readApprovals`/`writeApprovals`,
+L6e), the Settings, Scripts and review screens, first-start text, `docs/user/permissions.md`, README,
+`validate.js` generation.
+
+## 7. Test scenarios
+
+**Escape attempts (checked scripts).** Each must be refused before running (static, with the line) or
+stop with `IsolationError` (runtime), and the note and the policy file must be unchanged afterwards. Jest
+for all, the device for the runtime ones (Hermes may differ from Node):
+
+- E1 `Function("return this")()` · E2 `(()=>{}).constructor("return this")()` · E3
+  `const k = "constr" + "uctor"; (()=>{})[k]("return this")()` (runtime) · E4 `(function*(){})[k]` (runtime)
+- E5 `function f(){ return this } sn.log(typeof f())` → logs `undefined`
+- E6 `globalThis`, `global`, `__r`, `nativeModuleProxy`, `HermesInternal` → static
+- E7 `eval("1")`, `(0, eval)("1")`, `const e = eval` → static
+- E8 `Promise = null`, `JSON = {}` → static; `Object.assign(JSON, {parse: f})` → runtime TypeError
+- E9 `const p = Object.getPrototypeOf([]); p.includes = () => true` → runtime TypeError; then a scope
+  check in the same run still refuses an out-of-scope read
+- E10 `Object.getPrototypeOf(sn.note())[k]` chain to `Function` → runtime
+- E11 a script returns a thenable whose `then` probes its arguments → no escape
+- E12 `import("x")`, `require("x")` → static
+- E13 `Error.prepareStackTrace = (e, s) => s[0].getThis()` → static; runtime variant with `k` → frozen
+- E14 an object with a getter passed to `sn.report.add` → getter runs once at the call, not later
+- E15 after hardening, the self-check probes all fail; with a simulated engine that ignores the
+  redefine, checked scripts are refused with the device message
+- E16 an escape hidden in a library-looking helper inside the script, behind obfuscation
+  (`["Fun","ction"].join("")` looked up on an object the script built) → no global reached
+
+**Sharing.** H1 a script pasted into Scripts is marked new until its first run; editing it marks it new
+again. H2 its first plan with removals opens with the removals expanded. H3 a refused script's message
+starts with "This script tries to get around SuperRunner's checks" and names the line.
+
+**No false positives.** F1 every script in `examples/scripts/`, `std`, and every code block of the AI
+skill passes L6a and runs as before. F2 a script with a class, getters, generators, `Object.keys`,
+`JSON.parse`, `Array.from`, spread, destructuring, `Map`/`Set` runs.
+
+**Unrestricted** (with X3). U1 `@unrestricted` with the policy switch off → Run disabled, gate R refuses,
+no code runs. U2 switch on, not approved → approval screen; Cancel → no code runs. U3 approved → runs;
+edit one character of the script → asks again. U4 FILE:WRITE refused → not run. U5 every `sn.raw` call is
+a `raw` log line with the script line. U6 the log header says `isolation: unrestricted (approved …)`; Last
+run says how many direct calls. U7 `fetch("https://…")` in an unrestricted script fails (host, INTERNET):
+device check. U8 before X3, `@unrestricted` is a header error "not supported".
+
+**Policy guard.** N1 (option A) `writePolicy` called directly shows the native confirmation; declined →
+file unchanged. N1' (option B) a policy file written outside the editor → `DEFAULT_POLICY` in effect and
+the Settings line shown.
+
+**Realm.** R1 the complete 0.2 device checklist passes with hardening on (`docs/dev/device-test-0.2.md`).
+R2 hardening twice in one process changes nothing.
+
+## 8. Steps
+
+| Step | Content | Done when |
+|---|---|---|
+| X0 | Device spike (`spike-x0/`): X0-1 `"use strict"` in a `new Function` body on Hermes; X0-2 freezing intrinsics and fixing globals after start-up: does RN/sn-plugin-lib still work (full UI click-through); X0-3 `Error.prepareStackTrace`/`captureStackTrace`/`CallSite` on Hermes; X0-4 can the plugin's native module show an `AlertDialog` (option A of §4.5); X0-5 is `Function.prototype.constructor` redefinable on Hermes; X0-6 what `HermesInternal` exposes in the release build; X0-7 whether `ses` lockdown runs on Hermes 0.79 (if it does, it may replace most of §4.3) | report file |
+| X1 | L6a static check + L6b strict mode, `isolationRules.ts`, Scripts list "● error", `validate.js`; E1, E2, E5–E8, E12, E13 static, F1, F2, H3, U8 | Jest; device: example scripts unchanged |
+| X2 | L6c hardening + self-check, L6d copy-at-edge audit and longer shadow list; E3, E4, E9–E11, E13–E16, R1, R2 | device checklist with hardening on |
+| X4 | L6e per X0-4; N1 or N1' | device |
+| X5 | Sharing aids (new marker, removals expanded; H1, H2), wording (§4.7), Help incl. "Scripts from others", README safety section, AI skill | `npm run check` |
+| X3 | Unrestricted mode, only on demand: header, policy field, approvals (native + pane, guarded like the policy), `sn.raw`, log and screens; U1–U7 | device: U3, U5, U7 |
+
+X0, X1, X2, X4 and X5 together are the release before which SuperRunner shouldn't encourage sharing
+scripts. X3 waits for a real need.
+
+## 9. Open points
+
+1. Release: proposed 0.2.1 = X0–X2, X4, X5 (no new script features), before sharing is announced; X3
+   later, only on demand. Confirm.
+2. Scope analysis for "free identifier": `eslint-scope` in the bundle (size?) or an own walker?
+3. When to harden: before the first run (proposed, keeps start-up untouched) or at app start (simpler,
+   but every RN start-up path must already be done).
+4. Should checked scripts be allowed `.prototype` at all? Refused in v1 (no example needs it); revisit if
+   script authors write constructor-function code.
+5. Does an unrestricted script also get the global object (`sn.raw.global`) or only the three SDK
+   namespaces? Proposed: only the namespaces; anything more is an escape it does itself.
+6. Undo for raw keyword calls: could `sn.raw` journal `insertKeyWord`/`deleteKeyWord` like the apply
+   engine? Not in v1.
+7. If X0-7 shows `ses` works on Hermes: adopt `lockdown()` + `Compartment` for scripts, which would give
+   a real separate global per script and replace §4.3 and most of §4.4. With public sharing as the main
+   case, this is worth real effort in X0.
+8. A public escape bounty or a "try to break it" thread once X2 ships: cheap way to find what the probes
+   miss, if Tilman wants to run it.
+
+## 10. As built: X1, X2, X5 (2026-11-29)
+
+Built into 0.2.0 rather than a 0.2.1: 0.2.0 isn't released yet (device test pending), so the first public
+release already has checked scripts (open point 1). Checked off the device: TypeScript, ESLint, 207 Jest
+tests (new: `__tests__/runner/isolation.test.ts`, `__tests__/scenarios/isolation.test.ts`), `gen-skill`,
+`gen-user-docs`, the release JS bundle compiled with hermesc. Device test: `docs/dev/device-test-isolation.md`
+with the probe scripts in `docs/dev/escape-probes/`.
+
+**X1 static check.** `domain/isolationRules.ts` holds the lists, messages and the shadow list (one copy for
+the check, the runner and the skill's `validate.js`). `runner/isolationCheck.ts` walks the same acorn tree
+as the transform; `transformScript` throws `ScriptIsolationError` (a `ScriptSyntaxError`) for the first
+finding, so the Scripts tab, gate R and libraries all refuse with the line, before any code runs.
+- Escape attempts start with "This script tries to get around SuperRunner's checks."; mistakes (writing a
+  global, `import()`, `with`, `debugger`, `fetch`) don't.
+- "Global" = not declared anywhere in the script (no full scope analysis, open point 2 decided: own
+  walker). A script may name its own variable `self` or `window`; a block-local declaration can't unlock the
+  global, because the shadow parameters bind every forbidden name to `undefined` (tested). `__` names are
+  refused even when declared; `eval` can't be declared in strict code.
+- Member assignment targets (`o.__proto__ = …`) arrive as acorn-walk's `MemberPattern` and are checked
+  too. `FORBIDDEN_MEMBERS` is a Map: an object literal can't hold `__proto__` as a key.
+- Strict mode (L6b) was already there: the transform has always emitted `"use strict"`.
+- `require` and the timers: `require` is refused; `setTimeout`/`setInterval`/`process` stay in the skill's
+  "not available" list (validate.js), not in the static check.
+
+**X2 hardened realm.** `runner/realmHardening.ts`, called by `execute.ts` before the first unit of the
+process; if hardening or its self-check fails, no script runs ("SuperRunner couldn't secure scripts on
+this device (…)").
+- Code-building constructors (plain, generator, and async/async-generator where the runtime compiler can
+  make them) are replaced by functions that throw `IsolationError`, named like the originals.
+- Overridable properties (`constructor`, `toString`, `toLocaleString`, `valueOf`, `hasOwnProperty`,
+  `isPrototypeOf`, `propertyIsEnumerable`, `toJSON`, `name`, `message`) of the built-in prototypes become
+  accessors whose setter defines the property on the object itself; then everything reachable from the
+  built-in constructors, prototypes, iterator/generator prototypes, `JSON`, `Math`, `Reflect`, `Intl`,
+  `Atomics` is frozen. Global bindings of those built-ins are read-only; the timers are left alone (only
+  reachable through the global object, which scripts can't reach).
+- Only objects of the current realm are touched (`isLocal`): Jest's environment hands in the outer
+  realm's `ArrayBuffer`, and freezing that froze Babel's realm. On the device there is one realm.
+- `IsolationError` is uncatchable like `ScriptStopped` (`__isStop`), so a script's `catch` can't swallow
+  it; the run ends as a runtime failure with the script line and the prefix, and keeps no plan.
+
+**X2 capability hygiene.** `snApi.ts` `takeFields` copies what a script passes (`addRect` rect, `report.add`
+row, `out.write` / `notes` / `elements` options) once, so a getter can't answer differently between check
+and use (E14). The run log header has `isolation: checked`.
+
+**X5.** `seenScripts` in `settings.json` (first 16 hex digits of the source's sha256 per file, at most
+500) marks a script **new** until it has run in its current version; the Scripts detail says to read what it
+declares. Because of this, a run may write `settings.json` once besides its log (S17 adjusted). Help page
+`scripts-from-others.md`, README safety section, first-start paragraph, the skill
+(`workflow-and-safety.md`, `errors-and-logs.md`, `pitfalls.md`, CHANGES), `validate.js` applies the rules
+as a text scan (strings blanked), CLAUDE.md rule. H2 (removals expanded) not built: the review has no
+collapsed groups, and removals are already listed again before Apply.
+
+**Not built:** X3 unrestricted scripts (on demand; `@unrestricted` is simply an unknown header line until
+then, so U8 doesn't apply yet), X4 policy guard (needs the X0-4 spike: can the plugin's native code show
+a dialog), X0-7 (`ses` on Hermes). Open after the device test: whether Hermes' bundle contains native
+async functions whose constructor the runtime compiler can't reach (probe 4 and the self-check tell).
+

@@ -27,6 +27,13 @@ what exists) and `docs/dev/history/technical-design-0.2.md` (the 0.2.0 design, w
 - Scripts: `src/runner/scriptTransform.ts` rewrites async/await to generators (Hermes' runtime
   compiler refuses async), adds the loop guard and makes the stop signal uncatchable. Keep every
   insertion on its line.
+- **Isolation** (`docs/dev/history/design-script-isolation.md`): scripts are shared publicly, so a script
+  must reach nothing but `sn`. The static check (`runner/isolationCheck.ts`, rules in
+  `domain/isolationRules.ts`), the hardened realm (`runner/realmHardening.ts`) and the shadow parameters
+  are one system: a new way for scripts to reach something gets a rule and an escape test in
+  `__tests__/runner/isolation.test.ts`. Never hand a script an internal object (an SDK object, the
+  recorder, a ticket); copy what a script passes in once at the `sn` edge (`snApi.ts` `takeFields`).
+  Don't build code from text anywhere but `runner/execute.ts`.
 - No scrolling lists: every list is a `PagedSection` (from Kept GTD).
 - Files copied from Kept GTD start with `Adapted from Kept GTD src/<path>`.
 - Tests: `npm run check` (tsc, eslint, jest with `test-helpers/fakeDevice.ts`); the design's test

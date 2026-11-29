@@ -92,7 +92,9 @@ test('S3 log saved with header, start, output and end', async () => {
   expect(getRunState()?.log.saveState).toBe('saved');
 });
 
-test('S4 + S17: a planning run writes nothing but its log', async () => {
+// S17 since the isolation design: besides its log, a run writes only settings.json in SuperRunner's own
+// folder, once per new script version (seenScripts, the "new" marker).
+test('S4 + S17: a planning run writes nothing but its log (and the seen-scripts note)', async () => {
   const before = noteSnapshot(NOTE);
   await startRun('frame-every-page.js');
   const s = getRunState()!;
@@ -100,7 +102,8 @@ test('S4 + S17: a planning run writes nothing but its log', async () => {
   expect(s.plan?.changes).toHaveLength(3);
   expect(s.plan?.changes[0]).toMatchObject({page: 0, rect: {x: 20, y: 20, w: 100, h: 100}, line: 4, checked: true});
   expect(noteSnapshot(NOTE)).toEqual(before);
-  expect(device.writes.every(w => w.startsWith('log:'))).toBe(true);
+  expect(device.writes.every(w => w.startsWith('log:') || w === 'settings')).toBe(true);
+  expect(device.writes.filter(w => w === 'settings').length).toBeLessThanOrEqual(1);
   expect(getPhase()).toBe('review');
 });
 

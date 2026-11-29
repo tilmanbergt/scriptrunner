@@ -12,6 +12,8 @@
 | Message | Meaning | Fix |
 |---|---|---|
 | `This script needs more than SuperRunner allows: changes keywords in Note/Work, but SuperRunner allows no keyword changes.` | The header declares more than Settings → What scripts may do allows | Ask the person to allow it in Settings, or narrow the header |
+| `This script tries to get around SuperRunner's checks. line 5: Function can't be used in scripts: …` (also `.constructor`, `globalThis`, `require`, `__…`, `Reflect`) | The script uses something that would get around `sn`; it doesn't run | Rewrite with `sn` and plain JavaScript; there is no way around it |
+| `line 4: Promise = …: scripts can't change globals; declare your own variable with let or const` | Assigning to a global the script didn't declare | Declare the variable with `let`/`const` |
 | `line 3: @add: write // @change …` | A header word from an old draft | Use the grammar in header-and-rights.md |
 | `Error on line 12: ScriptCallError: sn.notes: this script may not read Note/Home (add // @read folder:Note/Home to its header)` | The script read outside its declared places | Add the line it names, or read a declared folder |
 | `… page 0 doesn't exist: pages are 1 to 3` | A 0-based page | Count pages from 1 |
@@ -36,12 +38,14 @@ start Meeting.note · page 1 of 3
 policy: sha256 3f2a…  read current · change elements current · delete none · output own
 declared: read folder:Note/Work · change keywords folder:Note/Work
 uses: std 0.1.0 (bundled, sha256 77ab…)
+isolation: checked
 log 12 pages found
 plan 4 changes proposed in 2 notes (1 removal)
 end 1.2 s (script 0.1 s, reading 1.1 s) · 31 notes read
 apply 4 of 4 in 2 notes
 ```
 
-`policy:` is what Settings allowed, `declared:` what the header asked for. With **Settings → Trace every sn
+`policy:` is what Settings allowed, `declared:` what the header asked for, `isolation: checked` that the
+script ran with SuperRunner's checks. With **Settings → Trace every sn
 call** on, each call appears as a `trace` line with its script line, arguments, result and time - the best
 tool for finding out what a script did.

@@ -1,6 +1,6 @@
 # SuperRunner backlog (after 0.2.0)
 
-Status: v1 (2026-11-29), set by Tilman. Versions are counted after 0.2.0: **x+1** is the first release after
+Status: v3 (2026-11-29), set by Tilman. v2: text box sizing from Kept GTD, lasso and documents deprioritized. v3: geometry with optional custom userData (B16), from the InkStamp comparison. Versions are counted after 0.2.0: **x+1** is the first release after
 it. Each item gets requirements and a technical design before code (CLAUDE.md). SDK names refer to
 docs.supernote.com (API reference index, 140 entries). "Device check" = a question for that version's spike.
 
@@ -10,19 +10,59 @@ All items here only **add** to notes or **read**. They fit plan → review → a
 
 | ID | Item | SDK | Notes and open questions |
 |---|---|---|---|
-| B1 | **Add text boxes**: `sn.plan.addTextBox(note, page, {rect, text, fontSize, bold, align})` | `insertText` (open note); text element (type 500) via `insertPageElements` / `PluginFileAPI.insertElements` (any note) | Kept GTD writes text boxes into closed notes this way. Each added element carries a SuperRunner `userData` marker (as Kept does) so it can be found again. Text boxes only in NOTE, not DOC. |
+| B1 | **Add text boxes**: `sn.plan.addTextBox(note, page, {rect, text, fontSize, bold, align})` | `insertText` (open note); text element (type 500) via `insertPageElements` / `PluginFileAPI.insertElements` (any note) | Kept GTD writes text boxes into closed notes this way. Each added element carries a SuperRunner `userData` marker (as Kept does) so it can be found again. Text boxes only in NOTE, not DOC. **Sizing: reuse Kept GTD's code** (see below). |
 | B2 | **Make headings**: a title over a text box from the same plan, or over existing strokes or text boxes: `sn.plan.addHeading(note, page, {covers, style})` | Title element (type 100), `title.controlTrailNums` (Kept GTD `noteTitles.ts`) | Over a new text box: apply inserts the text box, reads it back by marker, then inserts the title (Kept's order). Titles only on the main layer. Style 1–4. |
 | B3 | **Add links to pages** (and notes): `sn.plan.addLink(note, page, {rect, text, to: {note, page}})` | `insertTextLink` (main layer) | Use cases: table-of-contents page, "see also" links, index pages. Device check: link types besides page links (other notes, web?), and whether `insertTextLink` works on a closed note or only the open one. |
 | B4 | **Add five-stars**: `sn.plan.addStar(note, page, {x, y, size})` | `insertFiveStar`; star element (type 800) | The index says `insertFiveStar` works on the **current page and layer**. Device check: inserting a star element into another page or a closed note with `insertPageElements` / `insertElements`. If not possible: stars only on the page on screen, or apply turns pages. |
 | B5 | **Add stickers**: `sn.plan.addSticker(note, page, {sticker, x, y})` | `insertSticker`, `getStickerSize`, `generateStickerThumbnail` | Open: where scripts take stickers from (the device's sticker library, or a SuperRunner folder), and which read right covers that. Same "current page" question as B4. |
 | B6 | **Note details on handles**: `note.type`, `note.machine`, `note.pageSize(page)` | `getNoteType`, `getFileMachineType`, `getPageSize` | Reads only; cached per run like `keywords()`. |
 | B7 | **Element details**, first **link targets**: `note.links(page)` → `[{num, rect, text, to: {note, page} \| {url}}]`; title style and covered elements on title elements | `getElements` (`Link`, `Title`), `getElement`, `getElementNumList` | Reads only. First use case: report links whose target note or page no longer exists. |
+| B16 | **Add geometry** (polygons, lines, circles, ellipses) with an optional custom `userData`: `sn.plan.addPolygon(note, page, points, {color, width, userData})`, `addLine`, `addCircle`, `addEllipse`; `addRect` becomes a polygon with a shortcut | Geometry element (type 700), `geometry.type` `GEO_polygon` / `straightLine` / `GEO_circle` / `GEO_ellipse`, via `insertPageElements` (open note) / `PluginFileAPI.insertElements` (any note) | Right: `@change elements` (no new kind). **Reuse InkStamp's code** (see below). First use case: InkStamp drawings in notes, one script per drawing (drawing data in the script) or one "Stamp" script with a `file` parameter. Open points below. |
+
+**Text box sizing (B1, decided).** Kept GTD has already solved sizing; the technical design for B1 starts
+from its code, adapted, not rewritten:
+- `src/supernote/textboxMetrics.ts` + native `TextboxMetricsModule.kt`: real Android `StaticLayout` text
+  heights, with the width adjustment calibrated on the device (the NOTE app wraps a little earlier).
+- `src/storage/notePieceMetrics.ts`: max width + text → a text box rect that fits the content.
+- `src/domain/pageFrame.ts`: A5 X reference pixels scaled to other page sizes (Manta, landscape); a box that
+  would end past the page is left out, never clipped or moved.
+- Kept's design docs: `technical-design-textbox-metrics.md`, `technical-design-launch-ready.md` §5.
+
+For scripts this suggests `rect` with an optional height: given `{x, y, w}`, SuperRunner measures the text
+and sets the height; a box that doesn't fit on the page is a recorder error naming the line.
+
+**Geometry (B16).** Comes from comparing InkStamp with SuperRunner (2026-11-29): InkStamp only adds
+polygons with a pen and `userData`, so for notes it can become scripts once B16 exists. InkStamp stays only
+if inserting into documents (PDF margins) matters, since SuperRunner doesn't run from documents.
+- **Reuse:** InkStamp `src/supernote/insertDrawing.ts` (create element 700 per path, `userData` set before
+  insert, one `insertPageElements` call, one retry on 105, `saveCurrentNote`, recycle in `finally`) and
+  `src/domain/inkstamp.ts` (pen colors, width mapping, `HOST_MIN_PEN_WIDTH`). Host facts in InkStamp's
+  `docs/dev/supernote-host-facts.md`: `penWidth` must be ≥ 100; FILE:WRITE needed for inserts.
+- **Pens for scripts:** `color` as a name (`black | darkGray | lightGray | white`, InkStamp's values
+  0x00 / 0x9d / 0xc9 / 0xfe), `width` in page pixels mapped to `penWidth` with one factor (InkStamp's
+  calibration test decides it), never below 100. Raw `penWidth` only if a use case needs it.
+- **Custom `userData` is optional.** Given: a string, written to the element unchanged (length limit to
+  decide, in `limits.ts`). Not given: SuperRunner's own marker only.
+- **Open: one `userData` field, two users.** SuperRunner wants to mark its own adds for undo (see *Undo for
+  adds*), the script wants its own value (InkStamp: `superchess:1:piece:bN`). Options: (a) an envelope,
+  e.g. `sr1:<runId>|<script's value>`, with `note.elements()` returning only the script's part; (b) undo
+  finds SuperRunner's adds by element number or uuid read back after the insert and stored in the undo
+  journal, so `userData` stays wholly the script's. (b) keeps the script's value clean; device check: are
+  element numbers stable after inserts, saves and closing the note?
+- **Open: many elements in one change list.** A chess board is 34 polygons → 34 review rows. Proposed: calls
+  with the same `why` on one page are one review row ("p. 3 + 34 shapes: Chess board M"), checked or
+  unchecked together.
+- **Limits:** points per polygon (InkStamp's grid has ~600; device check of a maximum), elements per plan
+  (`MAX_CHANGES` counts elements or rows?).
+- **Device checks:** geometry into a **closed** note with `PluginFileAPI.insertElements`; `straightLine`,
+  `GEO_circle` and `GEO_ellipse` fields (center/radius/angle) as the host takes them; `userData` kept after
+  lasso move, save as sticker and reopening (InkStamp S0 check 4).
 
 **Undo for adds (decision needed for x+1).** The undo journal (0.2.0 §7.7) undoes an add by removing the
 added element. Deleting elements is out of scope **for scripts**, but undo needs the apply engine to delete
-**the elements SuperRunner itself added**, found by run id + `userData` marker, never anything else.
-Proposed: allowed, engine-internal only, through the same ticket. Device check: does `deletePageElements` /
-`deleteElements` need FILE:DELETE (keywords didn't, I0-3)?
+**the elements SuperRunner itself added**, found by run id + `userData` marker (or element number, see B16),
+never anything else. Proposed: allowed, engine-internal only, through the same ticket. Device check: does
+`deletePageElements` / `deleteElements` need FILE:DELETE (keywords didn't, I0-3)?
 
 **Placement.** Without a selection, a script has to compute where a text box, heading or link goes (from
 existing elements, margins, page size). That is workable for "table of contents on a new page" or "heading
@@ -51,10 +91,21 @@ at the top", awkward for "make *this* a heading". See *Lasso* below.
 - **Moving and modifying elements** (`modifyPageElements`, `modifyElements`, `batchUpdatePageElements`).
 - **Deleting elements** by scripts (`deletePageElements`, `deleteElements`, `replaceElements`, `clearLayerElements`, `deleteLayers`). Exception: undo of SuperRunner's own adds (x+1 decision above).
 - **Pictures**: `insertImage`, PNG output (`generateNotePng`, previews, thumbnails).
+- **Moving and deleting files** (decided 2026-11-29, from the Tidy comparison): that stays with Tidy, behind its
+  native guards and review. Scripts can report candidates (notes with marker keywords, in archive folders,
+  unchanged for months, mostly blank), with **Go to** in Results.
+
+## Deprioritized
+
+- **Documents (PDF, EPUB) as the starting point or as data** (`getCurrentDocText`, `getLastSelectedText`,
+  `getMarkPages`, document keywords, the DOC text-selection button). A plugin opened from a document can't
+  create or write into a note, so most "use what's in this document" cases don't lead anywhere useful.
+  SuperRunner keeps refusing to run from a document (MVP S14).
+- **Lasso-triggered scripts**: kept out for now (decided 2026-11-29). The notes below stay for later.
 
 ## Under consideration
 
-### Lasso-triggered scripts
+### Lasso-triggered scripts (deprioritized, notes kept)
 
 The SDK has a lasso toolbar button type and a full lasso API (`getLassoElements`, `getLassoRect`,
 `lassoElements`, `getLassoText`, `getLassoTitles`, `getLassoLinks`, `saveStickerByLasso`, …). Idea: the
@@ -68,11 +119,22 @@ Candidate use cases, mostly building on x+1:
 - **Collect to a note**: copy the selected strokes and text boxes into an inbox or project note (insert
   only; the original stays). Possibly via stickers (`saveStickerByLasso` + `insertSticker`).
 - **Frame or star the selection** (B4, rectangles around `getLassoRect`).
+- **Stamp here** (B16): a drawing placed at the lasso (InkStamp's planned S3).
 - **Report on the selection**: element counts by type, text of the selected text boxes.
 - **Translate selected text boxes** into a new text box below (needs internet, see next).
 
 Open: whether review/apply feels too slow for one-tap actions; an "add-only changes on the selection apply
 after one confirmation" mode would be a policy question.
+
+### Script isolation: the parts not built yet
+
+From `history/design-script-isolation.md` (X1, X2, X5 are in 0.2.0):
+- **X4 policy guard:** an escaped script could call native `writePolicy`. Spike X0-4 first: can the
+  plugin's native code show a dialog (prevent), otherwise detect a policy written outside Settings.
+- **X3 unrestricted scripts** (`@unrestricted`, `sn.raw`, approval per script version): only when a real
+  need appears; first ask whether a new `sn` call covers it.
+- **X0-7:** does `ses` (lockdown, Compartment) run on Hermes? It would give each script its own global.
+- Public "try to break it" thread once 0.2.0 is out.
 
 ### Internet access
 
@@ -81,8 +143,9 @@ Idea: scripts may send data and use the answer (translation, sync, look-ups). Me
 - Today's guarantee "the worst a script can do is a wrong keyword, and that can be undone" becomes
   "a script can send any note it can read to any server". Data that has left can't be undone.
 - SuperRunner declares no INTERNET permission, so today even a script that escapes `sn` can't reach the
-  network. Once the plugin has the grant, an escaped script could use `fetch` directly; a host allowlist in
-  `sn` is then a guardrail, not a wall (as with the globals, MVP §3.7).
+  network (the host enforces it). Once the plugin has the grant, an escaped script could use `fetch`
+  directly; then the isolation layers (design-script-isolation.md) are all that stands between a shared
+  script and the network, and they are strong, not proven.
 - Needed at least: `sn.net.fetch` only to hosts declared in the header (`@net api.deepl.com`) and allowed in
   the runner policy; a confirmation before the run naming the hosts and what the script reads; every request
   in the log (host, method, bytes, status), bodies optionally; a secret store for API keys in the private

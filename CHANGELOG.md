@@ -10,6 +10,15 @@
   handwriting, text boxes, pictures are one right).
 
 ### Added
+- **Checked scripts** (`docs/dev/history/design-script-isolation.md`): before a script runs, SuperRunner
+  refuses what would get around `sn` (`Function`, `eval`, `globalThis`, `require`, `Reflect`, `Proxy`,
+  `__` names, `.constructor`, `.prototype`, `.__proto__`, writes to globals, `import()`, `with`,
+  `debugger`), with the line and "This script tries to get around SuperRunner's checks." While it runs,
+  built-ins are frozen and code built from text is refused; such a refusal can't be caught and keeps no
+  plan. If the device's self-check fails, no script runs. Values passed to `sn` are read once. The run
+  log says `isolation: checked`.
+- Scripts that haven't run in their current version are marked **new**, with a hint to read what they
+  declare; help page **Scripts from others**.
 - Settings → **What scripts may do**: where scripts may read, add content elements, change and delete
   keywords, and whether they may write to other output folders. A script that declares more doesn't
   run; the Scripts tab says what is too much and links to Settings. Folders are picked by browsing

@@ -13,6 +13,10 @@
  * 3. Unstoppable stop. Every `catch (e)` first rethrows SuperRunner's stop signal, so a script's
  *    try/catch can't swallow "took too long" or "cancelled".
  *
+ * 4. Isolation check (design-script-isolation.md §4.1) on the same syntax tree, before any rewrite:
+ *    a script that names what would get around `sn` is refused with its line (isolationCheck.ts).
+ *    The body is strict code (`"use strict"`), so `this` in a plain call is undefined.
+ *
  * Every insertion stays on its line, so script line N is line N + 1 of the returned body.
  * Refused with the script line: async methods, async generators, `for await`, a destructuring
  * pattern in `catch`. Pure apart from acorn and magic-string.
@@ -20,6 +24,8 @@
 import * as acorn from 'acorn';
 import * as walk from 'acorn-walk';
 import MagicString from 'magic-string';
+import {ISOLATION_PREFIX, SHADOWED_GLOBALS as ISOLATION_SHADOWED} from '../domain/isolationRules';
+import {checkIsolation} from './isolationCheck';
 
 export class ScriptSyntaxError extends Error {
   readonly line: number;
@@ -29,6 +35,20 @@ export class ScriptSyntaxError extends Error {
     this.name = 'ScriptSyntaxError';
     this.line = line;
     this.column = column;
+  }
+}
+
+/**
+ * A script that names something the isolation check refuses (design-script-isolation.md §4.1). For
+ * escape attempts the message starts with ISOLATION_PREFIX.
+ */
+export class ScriptIsolationError extends ScriptSyntaxError {
+  readonly escape: boolean;
+  constructor(message: string, line: number, column: number, escape: boolean) {
+    super(message, line, column);
+    this.name = 'ScriptIsolationError';
+    this.escape = escape;
+    if (escape) {this.message = `${ISOLATION_PREFIX} ${this.message}`;}
   }
 }
 
@@ -73,6 +93,8 @@ export function transformScript(source: string): string {
     const loc = e?.loc ?? {line: 0, column: 0};
     throw new ScriptSyntaxError(String(e?.message ?? e).replace(/\s*\(\d+:\d+\)$/, ''), loc.line, loc.column + 1);
   }
+  const [finding] = checkIsolation(ast as any);
+  if (finding) {throw new ScriptIsolationError(finding.message, finding.line, finding.column, finding.escape);}
   const s = new MagicString(source);
 
   const guardLoopBody = (body: Node, yieldOk: boolean) => {
@@ -156,5 +178,8 @@ export function transformScript(source: string): string {
 /** Names the generated body expects as parameters, in order (runner/execute.ts passes them). */
 export const RUNTIME_PARAMS = ['sn', '__co', '__tick', '__pause', '__isStop'] as const;
 
-/** Globals hidden from scripts by shadowing parameters (a guardrail, not a sandbox: §3.7). */
-export const SHADOWED_GLOBALS = ['globalThis', 'global', 'require', '__r', 'nativeModuleProxy', 'NativeModules'] as const;
+/**
+ * Globals bound to undefined around every script and library: the second barrier behind the static
+ * check (domain/isolationRules.ts, design-script-isolation.md §4.4).
+ */
+export const SHADOWED_GLOBALS = ISOLATION_SHADOWED;

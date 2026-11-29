@@ -38,4 +38,6 @@ documentation for script authors, also without an AI.
 
 - Start with a script that only reads and reports; change things in a second script.
 - Declare as little as the script needs, and prefer the current note to whole folders.
+- Use only `sn` and plain JavaScript. SuperRunner refuses scripts that use `Function`, `eval`,
+  `globalThis`, `.constructor`, `.prototype` and similar ways around `sn`; the message names the line.
 - Try new scripts on a copy of a note first.

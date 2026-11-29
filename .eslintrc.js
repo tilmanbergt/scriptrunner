@@ -17,7 +17,7 @@ module.exports = {
   root: true,
   extends: '@react-native',
   // The spikes (S0, I0) are throwaway plugins with their own rules; generated files and the skill's plain-node validator aren't app code.
-  ignorePatterns: ['spike-s0/', 'spike-i2/', 'src/generated/', 'src/stdlib/std.generated.ts', 'skills/', 'skill-src/validate/'],
+  ignorePatterns: ['spike-s0/', 'spike-i2/', 'src/generated/', 'src/stdlib/std.generated.ts', 'skills/', 'skill-src/validate/', 'docs/dev/escape-probes/'],
   rules: {
     // One-line `if (x) return y;` is the house style; braces only when a branch spans lines.
     curly: ['warn', 'multi-line'],

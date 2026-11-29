@@ -129,7 +129,8 @@ describe('S11 runaway scripts are stopped', () => {
   });
 });
 
-test('shadowed globals (a guardrail, not a sandbox)', async () => {
-  const r = await executeScript('return [typeof globalThis, typeof require, typeof NativeModules];', sn).done;
+test('shadowed globals: the second barrier behind the static check (isolation §4.4)', async () => {
+  // Declared in a block, so the static check lets the outer use through; the shadow parameter catches it.
+  const r = await executeScript('{ let globalThis = 1; let require = 2; let NativeModules = 3; }\nreturn [typeof globalThis, typeof require, typeof NativeModules];', sn).done;
   expect(r).toMatchObject({ok: true, value: ['undefined', 'undefined', 'undefined']});
 });

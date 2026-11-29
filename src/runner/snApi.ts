@@ -88,6 +88,18 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+/**
+ * A plain copy of the fields `keys` of a value a script passed in, each read exactly once (isolation
+ * design §4.4): a getter can't answer one thing when checked and another when used. Anything that
+ * isn't an object is passed on as it is, for the caller's own check to name.
+ */
+function takeFields<K extends string>(value: unknown, keys: readonly K[]): {[k in K]?: unknown} | unknown {
+  if (typeof value !== 'object' || value === null) {return value;}
+  const out: {[k in K]?: unknown} = {};
+  for (const k of keys) {out[k] = (value as Record<string, unknown>)[k];}
+  return out;
+}
+
 function args(list: unknown[]): string {
   return list.filter(a => a !== undefined).map(a => (typeof a === 'object' && a !== null && handleInfo.has(a) ? `<${(a as {name: string}).name}>` : formatLogValue(a))).join(', ');
 }
@@ -188,7 +200,7 @@ export function buildSn(ctx: SnContext) {
           return deepFreeze(pages.map(p => p + 1));
         }, r => (r.length ? `pages ${r.join(', ')}` : 'none')),
 
-      elements: (page: unknown, options?: {type?: unknown}) => elementsOf(`${label}.elements`, page, options),
+      elements: (page: unknown, options?: {type?: unknown}) => elementsOf(`${label}.elements`, page, takeFields(options, ['type']) as {type?: unknown} | undefined),
     };
     /** Element reads of this note; `call` names it in the trace (sn.elements for the current note). */
     function elementsOf(call: string, page: unknown, options?: {type?: unknown}) {
@@ -269,8 +281,9 @@ export function buildSn(ctx: SnContext) {
 
     note: () => sync(callerLine(), 'sn.note()', () => boundNote, h => h.path),
 
-    notes: (options?: {folder?: unknown; recursive?: unknown}) =>
-      read(`sn.notes(${args([options])})`, async () => {
+    notes: (given?: {folder?: unknown; recursive?: unknown}) => {
+      const options = takeFields(given, ['folder', 'recursive']) as {folder?: unknown; recursive?: unknown} | undefined;
+      return read(`sn.notes(${args([options])})`, async () => {
         const folderArg = options?.folder;
         if (typeof folderArg !== 'string') {throw new ScriptCallError('sn.notes: give the folder, like sn.notes({ folder: "Note/Work" })');}
         const f = normaliseFolder(folderArg);
@@ -309,9 +322,10 @@ export function buildSn(ctx: SnContext) {
           runLog.add('info', `sn.notes: ${plural(left.length, 'protected note')} left out (encrypted; SuperRunner doesn't read or change them): ${left.slice(0, 5).join(', ')}${left.length > 5 ? `, +${left.length - 5} more` : ''}`);
         }
         return Object.freeze(list) as ReadonlyArray<ReturnType<typeof makeHandle>>;
-      }, r => plural(r.length, 'note')),
+      }, r => plural(r.length, 'note'));
+    },
 
-    elements: (page: unknown, options?: {type?: unknown}) => elementReaders.get(scope.note)!('sn.elements', page, options),
+    elements: (page: unknown, options?: {type?: unknown}) => elementReaders.get(scope.note)!('sn.elements', page, takeFields(options, ['type']) as {type?: unknown} | undefined),
 
     log: (...values: unknown[]) => {
       runLog.add('log', values.map(formatLogValue).join(' '));
@@ -330,7 +344,8 @@ export function buildSn(ctx: SnContext) {
     },
 
     report: {
-      add: (row: unknown): void => {
+      add: (given: unknown): void => {
+        const row = takeFields(given, ['text', 'note', 'page']);
         sync(callerLine(), `sn.report.add(${args([row])})`, () => {
           if (typeof row !== 'object' || row === null) {throw new ScriptCallError('sn.report.add: give an object {text, note, page}');}
           const r = row as {text?: unknown; note?: unknown; page?: unknown};
@@ -351,12 +366,15 @@ export function buildSn(ctx: SnContext) {
     },
 
     out: {
-      write: (name: unknown, text: unknown, options?: {folder?: unknown}): string =>
-        sync(callerLine(), `sn.out.write(${args([name, typeof text === 'string' ? `${text.length} characters` : text, options])})`, () => ctx.outputs.write(name, text, options), p => p),
+      write: (name: unknown, text: unknown, given?: {folder?: unknown}): string => {
+        const options = takeFields(given, ['folder']) as {folder?: unknown} | undefined;
+        return sync(callerLine(), `sn.out.write(${args([name, typeof text === 'string' ? `${text.length} characters` : text, options])})`, () => ctx.outputs.write(name, text, options), p => p);
+      },
     },
 
     plan: {
-      addRect: (page: unknown, rect: unknown, options?: unknown): void => {
+      addRect: (page: unknown, given: unknown, options?: unknown): void => {
+        const rect = takeFields(given, ['x', 'y', 'w', 'h']);
         const o = origin(options);
         planned(`sn.plan.addRect(${args([page, rect])})`, o.line, () => ctx.recorder.addRect(page, rect, o));
       },

@@ -54,3 +54,34 @@ export function parseSettings(text: string | null): LoadedSettings {
 export function serializeSettings(settings: Settings, extra: Record<string, unknown> = {}): string {
   return JSON.stringify({...extra, ...settings}, null, 2) + '\n';
 }
+
+/**
+ * Scripts that have run on this device, by file: the first 16 hex digits of the source's sha256
+ * (design-script-isolation.md §1.4). Kept in settings.json under `seenScripts`, next to the settings.
+ * A script whose current hash isn't there is marked new in the Scripts list.
+ */
+export const SEEN_SCRIPTS_KEY = 'seenScripts';
+export const SEEN_SCRIPTS_MAX = 500;
+
+export type SeenScripts = Record<string, string>;
+
+export function seenHash(sha256: string): string {
+  return sha256.slice(0, 16);
+}
+
+/** The seen scripts in `extra`; anything malformed is dropped. */
+export function seenScriptsOf(extra: Record<string, unknown>): SeenScripts {
+  const raw = extra[SEEN_SCRIPTS_KEY];
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {return {};}
+  const out: SeenScripts = {};
+  for (const [file, hash] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof hash === 'string' && /^[0-9a-f]{16}$/.test(hash)) {out[file] = hash;}
+  }
+  return out;
+}
+
+/** `seen` with `file` at `sha256`; the oldest entries go once there are more than SEEN_SCRIPTS_MAX. */
+export function withSeen(seen: SeenScripts, file: string, sha256: string): SeenScripts {
+  const entries = [...Object.entries(seen).filter(([f]) => f !== file), [file, seenHash(sha256)] as [string, string]];
+  return Object.fromEntries(entries.slice(-SEEN_SCRIPTS_MAX));
+}

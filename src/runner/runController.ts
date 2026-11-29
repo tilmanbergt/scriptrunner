@@ -29,7 +29,7 @@ import {ReadCache} from './readCache';
 import {ResultRow, ResultsCollector} from './results';
 import {RunLog} from './runLog';
 import {ScriptClock} from './scriptClock';
-import {getSettings} from './settingsStore';
+import {getSettings, markRun} from './settingsStore';
 import {buildSn, SN_VERSION, SnProgress} from './snApi';
 
 export type RunStatus = 'starting' | 'running' | 'done' | 'failed' | 'refused';
@@ -207,6 +207,7 @@ export async function startRun(scriptName: string, options: {budgetMs?: number} 
   }
 
   const scriptHash = sha256Hex(source);
+  void markRun(scriptName, scriptHash);
   runLog.setHeader({
     script: scriptName,
     scriptHash,
@@ -215,6 +216,7 @@ export async function startRun(scriptName: string, options: {budgetMs?: number} 
     policy: gate.policyLine,
     declared: gate.declaredLine,
     uses: prepared.libraries.length ? usesLogLine(prepared.libraries) : undefined,
+    isolation: 'checked',
   });
   runLog.add('start', `${fileName(gate.note)} · page ${gate.startPage + 1} of ${gate.fingerprint.pageCount}${traced ? ' · tracing sn calls' : ''}`);
   const clock = new ScriptClock(Date.now, options.budgetMs ?? settings.budgetMinutes * 60000);

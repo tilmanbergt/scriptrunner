@@ -9,7 +9,10 @@ its code.
 - A script runs on the note that is open when you tap **Run** (the current note). Scripts that may read
   folders can also read every note in them.
 - "● error" means the script can't start (a mistake in its code or header, or a library SuperRunner
-  doesn't have); the reason is shown.
+  doesn't have); the reason is shown. A reason that starts with "This script tries to get around
+  SuperRunner's checks" means the script uses something scripts may not use: see
+  [Scripts from others](scripts-from-others.md).
+- "new" means the script hasn't run on this device in this version yet: read what it declares first.
 - "● too much" means it needs more than [Settings](settings.md#what-scripts-may-do) allow; the reason is
   shown, and **Settings** takes you there. It doesn't run until you allow it.
 

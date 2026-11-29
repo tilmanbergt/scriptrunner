@@ -51,8 +51,15 @@ person reviews and applies. Pages count from 1. Anything not listed here doesn't
 
 ## Not available
 
-`fetch`, `XMLHttpRequest`, `WebSocket`, `require`, `eval`, `Function`, `setTimeout`, `setInterval`, `globalThis`, `global`, `window`, `process`, `import`/`export`. Scripts have no network and no
+`setTimeout`, `setInterval`, `process`, `import`/`export`. Scripts have no network and no
 file access outside `sn.out.write`.
+
+SuperRunner refuses a script before it runs when it uses one of these globals:
+`Function`, `eval`, `globalThis`, `global`, `window`, `self`, `require`, `nativeModuleProxy`, `NativeModules`, `HermesInternal`, `Reflect`, `Proxy`, `WebAssembly`, `fetch`, `XMLHttpRequest`, `WebSocket`, or any name starting with `__`;
+or one of these properties: `.constructor`, `.prototype`, `.__proto__`, `.__defineGetter__`, `.__defineSetter__`, `.__lookupGetter__`, `.__lookupSetter__`, `.caller`, `.callee`, `.prepareStackTrace`, `.captureStackTrace`; or assigns to a
+global it didn't declare, `import()`, `with`, `debugger`. Most of these are ways around `sn`; the
+refusal then starts with "This script tries to get around SuperRunner's checks." (see
+[workflow-and-safety.md](workflow-and-safety.md)).
 ## Examples
 
 In `examples/`, each a working script:

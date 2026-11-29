@@ -66,7 +66,11 @@ test('4 every example in the skill passes validate.js and the real transform', (
   }
   expect(validate('// @change rect\nsn.plan.addRect(0, {x:0,y:0,w:1,h:1});').errors.length).toBeGreaterThan(0);
   expect(validate('for (let p = 0; p < sn.note().pageCount; p++) {}').errors[0]).toMatch(/pages count from 1/);
-  expect(validate('await fetch("x")').errors[0]).toMatch(/fetch isn't available/);
+  expect(validate('await fetch("x")').errors[0]).toMatch(/fetch can't be used in scripts/);
+  expect(validate('sn.log("the global self");').errors).toEqual([]);
+  expect(validate('const k = "constr" + "uctor";\nFunction("return this")();').errors[0]).toMatch(/^This script tries to get around SuperRunner's checks\. line 2: Function/);
+  expect(validate('(() => {})["constructor"]("x");').errors[0]).toMatch(/\.constructor can't be used/);
+  expect(validate('__r(1);').errors[0]).toMatch(/__r can't be used/);
   expect(validate('sn.plan.addTitle(1)').errors[0]).toMatch(/doesn't exist/);
 });
 
