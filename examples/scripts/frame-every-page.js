@@ -1,6 +1,6 @@
 // @name Frame every page
 // @desc Proposes a small rectangle in the top left corner of every page.
-// @change rect
+// @change elements
 
 const { pageCount } = sn.note();
 for (let p = 1; p <= pageCount; p++) {

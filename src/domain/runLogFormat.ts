@@ -7,7 +7,7 @@
  *   11:24:03 start
  */
 
-export type RunLogKind = 'start' | 'log' | 'plan' | 'apply' | 'error' | 'end' | 'info' | 'trace';
+export type RunLogKind = 'start' | 'log' | 'plan' | 'apply' | 'error' | 'end' | 'info' | 'trace' | 'result' | 'section' | 'count' | 'out';
 
 export interface RunLogLine {
   time: number;
@@ -54,10 +54,12 @@ export function formatRunLogHeader(p: {
   scriptHash: string;
   note: string;
   fingerprint?: {mtimeMs: number; size: number; pageCount: number};
-  /** `sha256 9c2e…  read current · change rect current · …` (design-runner-policy.md §7). */
+  /** `sha256 9c2e…  read current · change elements current · …` (design-runner-policy.md §7). */
   policy?: string;
   /** What the script declared, in the same short form. */
   declared?: string;
+  /** Libraries used: "std 0.1.0 (bundled, sha256 77ab…)" (libraries LR7). */
+  uses?: string;
 }): string {
   const lines = [
     '# SuperRunner run log',
@@ -68,6 +70,7 @@ export function formatRunLogHeader(p: {
   }
   if (p.policy) {lines.push(`policy: ${p.policy}`);}
   if (p.declared) {lines.push(`declared: ${p.declared}`);}
+  if (p.uses) {lines.push(`uses: ${p.uses}`);}
   return lines.join('\n');
 }
 

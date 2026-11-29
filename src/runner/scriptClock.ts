@@ -6,8 +6,9 @@
  * at least one is open.
  */
 
-/** Script time a run may use before it is stopped. One value for every script; a setting later. */
-export const SCRIPT_BUDGET_MS = 5 * 60 * 1000;
+import {SCRIPT_BUDGET_MS} from '../domain/limits';
+
+export {SCRIPT_BUDGET_MS};
 
 export class ScriptClock {
   private readonly startedAt: number;

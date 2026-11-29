@@ -28,28 +28,30 @@ describe('rights grammar', () => {
   test('places, kinds and "in"; lines add up', () => {
     const r = rights([
       '// @read current, folder:Note/Work',
-      '// @change keywords, rect in current',
+      '// @change keywords, elements in current',
       '// @change keywords in folder:Note/Work/Projects/',
       '// @delete keywords in folder:Note/Work',
       '// @output folder:keyword-index',
     ].join('\n'));
     expect(r.read).toEqual([{kind: 'current'}, {kind: 'folder', path: 'Note/Work'}]);
     expect(r.change).toEqual([
-      {kinds: ['keywords', 'rect'], places: [{kind: 'current'}]},
+      {kinds: ['keywords', 'elements'], places: [{kind: 'current'}]},
       {kinds: ['keywords'], places: [{kind: 'folder', path: 'Note/Work/Projects'}]},
     ]);
     expect(r.delete).toEqual([{kinds: ['keywords'], places: [{kind: 'folder', path: 'Note/Work'}]}]);
     expect(r.output).toEqual([{kind: 'own'}, {kind: 'folder', name: 'keyword-index'}]);
-    expect(rights('// @change rect').change).toEqual([{kinds: ['rect'], places: [{kind: 'current'}]}]);
+    expect(rights('// @change elements').change).toEqual([{kinds: ['elements'], places: [{kind: 'current'}]}]);
   });
   test('errors name the line (P12, D3, D4)', () => {
     expect(headerError('// @name X\n// @read folder:Note/../Private')).toMatch(/^2: @read: .*isn't a plain folder path/);
-    expect(headerError('// @read folder:Document')).toMatch(/isn't below Note\//);
+    expect(headerError('// @read folder:Videos')).toMatch(/isn't in one of the Supernote's folders \(Note, Document, INBOX, EXPORT, SCREENSHOT, MyStyle\)/);
+    expect(headerError('// @read folder:Document/Books, folder:INBOX, folder:EXPORT/x, folder:SCREENSHOT, folder:MyStyle')).toBeNull();
     expect(headerError('// @add current')).toMatch(/^1: @add: write \/\/ @change/);
     expect(headerError('// @modify current')).toMatch(/@change/);
-    expect(headerError('// @change titles')).toMatch(/change "titles" isn't supported yet/);
+    expect(headerError('// @change rect')).toMatch(/write "elements" instead of "rect"/);
+    expect(headerError('// @change titles')).toMatch(/write "elements" instead of "titles"/);
     expect(headerError('// @delete elements in current')).toMatch(/delete "elements" isn't supported yet/);
-    expect(headerError('// @change shapes')).toMatch(/"shapes" isn't something to change: use rect or keywords/);
+    expect(headerError('// @change paint')).toMatch(/"paint" isn't something to change: use elements or keywords/);
     expect(headerError('// @read everywhere')).toMatch(/isn't a place/);
     expect(headerError('// @output Outputs/x')).toMatch(/isn't an output folder/);
   });
@@ -77,10 +79,10 @@ describe('fit (P1–P8)', () => {
     const fit = fitsPolicy(rights('// @delete keywords'), defaultPolicy(), BOUND_WORK);
     expect(fit.kind).toBe('exceeds');
     if (fit.kind !== 'exceeds') {return;}
-    expect(fit.excess.map(describeExcess)).toEqual([`deletes keywords in the current note (${BOUND_WORK}), but SuperRunner allows no keywords deletes.`]);
+    expect(fit.excess.map(describeExcess)).toEqual([`deletes keywords in the current note (${BOUND_WORK}), but SuperRunner allows no deleting keywords.`]);
   });
-  test('P3 rect in current: runs on any note', () => {
-    const r = rights('// @change rect');
+  test('P3 elements in current: runs on any note', () => {
+    const r = rights('// @change elements');
     expect(fitsPolicy(r, defaultPolicy(), BOUND_WORK).kind).toBe('fits');
     expect(fitsPolicy(r, defaultPolicy(), BOUND_INBOX).kind).toBe('fits');
   });
@@ -108,8 +110,8 @@ describe('fit (P1–P8)', () => {
     if (fit.kind === 'exceeds') {expect(fit.excess.map(describeExcess)).toEqual(['reads Note/Work, but SuperRunner allows reading only in the current note.']);}
   });
   test('P8 kinds split over entries', () => {
-    const p = policy({change: [{kinds: ['rect'], places: [{kind: 'current'}]}, {kinds: ['keywords'], places: [{kind: 'current'}]}]});
-    expect(fitsPolicy(rights('// @change rect, keywords'), p, BOUND_WORK).kind).toBe('fits');
+    const p = policy({change: [{kinds: ['elements'], places: [{kind: 'current'}]}, {kinds: ['keywords'], places: [{kind: 'current'}]}]});
+    expect(fitsPolicy(rights('// @change elements, keywords'), p, BOUND_WORK).kind).toBe('fits');
   });
   test('all covers everything below Note; outputs need the policy', () => {
     const p = policy({read: [{kind: 'all'}]});
@@ -123,7 +125,7 @@ describe('policy file (P10)', () => {
   test('round trip', () => {
     const p = policy({
       read: [{kind: 'current'}, {kind: 'folder', path: 'Note/Work'}],
-      change: [{kinds: ['rect', 'keywords'], places: [{kind: 'current'}]}],
+      change: [{kinds: ['elements', 'keywords'], places: [{kind: 'current'}]}],
       delete: [{kinds: ['keywords'], places: [{kind: 'folder', path: 'Note/Work'}]}],
       output: [{kind: 'own'}, {kind: 'all'}],
     });

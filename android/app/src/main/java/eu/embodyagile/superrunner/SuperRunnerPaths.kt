@@ -13,6 +13,8 @@ class SuperRunnerPaths(root: File) {
     val root: File = root.canonicalFile
     val scripts: File = File(this.root, "Scripts")
     val logs: File = File(this.root, "Logs")
+    val outputs: File = File(this.root, "Outputs")
+    val undo: File = File(this.root, "Undo")
 
     companion object {
         val SCRIPT_NAME = Regex("^[A-Za-z0-9 ._-]{1,80}\\.js$")
@@ -21,6 +23,12 @@ class SuperRunnerPaths(root: File) {
         const val MAX_LOG_BYTES = 1_000_000L
         const val MAX_SETTINGS_BYTES = 64L * 1024
         const val MAX_POLICY_BYTES = 16L * 1024
+        const val MAX_OUTPUT_BYTES = 5L * 1024 * 1024
+        const val MAX_UNDO_BYTES = 1_000_000L
+        val UNDO_NAME = Regex("^\\d{4}-\\d{2}-\\d{2}_\\d{4}_[a-z0-9-]{1,60}\\.json$")
+        // Same patterns as src/domain/limits.ts.
+        val OUTPUT_FOLDER = Regex("^[A-Za-z0-9 _-]{1,60}$")
+        val OUTPUT_NAME = Regex("^[A-Za-z0-9 _-][A-Za-z0-9 ._-]{0,79}\\.(txt|md|csv|json)$")
         val PLUGIN_ID = Regex("^[a-z0-9]{8,32}$")
 
         /**
@@ -28,19 +36,37 @@ class SuperRunnerPaths(root: File) {
          * <filesDir>/plugin-data/<pluginID>/runner-policy.json, outside the plugin's bundle folder
          * (files/plugins/<pluginID>), which a plugin update may replace.
          */
+        /** The standard top-level folders rights may name (same list as src/domain/limits.ts). */
+        val STORAGE_ROOTS = listOf("Note", "Document", "INBOX", "EXPORT", "SCREENSHOT", "MyStyle")
+        const val MAX_LISTED_NOTES = 5000
+
         /**
-         * A folder below `Note/` from a storage-relative path ("Note/Work"), canonical, or
-         * SecurityException: no `..`, no absolute path, no symlink out of Note/.
+         * A folder from a storage-relative path ("Note/Work", "Document"), canonical, inside one of
+         * STORAGE_ROOTS, or SecurityException: no `..`, no absolute path, no symlink out of its root.
          */
-        fun noteFolder(storage: File, relative: String): File {
+        fun storageFolder(storage: File, relative: String): File {
             val segments = relative.split('/')
-            if (segments.isEmpty() || segments[0] != "Note" || segments.any { it.isEmpty() || it == "." || it == ".." }) {
-                throw SecurityException("not a folder below Note/: $relative")
+            if (segments.isEmpty() || segments[0] !in STORAGE_ROOTS || segments.any { it.isEmpty() || it == "." || it == ".." }) {
+                throw SecurityException("not a folder in ${STORAGE_ROOTS.joinToString()}: $relative")
             }
-            val notes = File(storage.canonicalFile, "Note").canonicalFile
+            val root = File(storage.canonicalFile, segments[0]).canonicalFile
             val dir = File(storage.canonicalFile, relative).canonicalFile
-            if (dir != notes && !dir.path.startsWith(notes.path + File.separator)) throw SecurityException("outside Note/: $relative")
+            if (dir != root && !dir.path.startsWith(root.path + File.separator)) throw SecurityException("outside ${segments[0]}/: $relative")
             return dir
+        }
+
+        /** Every .note file below `dir` (recursive or not), at most MAX_LISTED_NOTES, symlinks not followed out of `dir`. */
+        fun notesIn(dir: File, recursive: Boolean): List<File> {
+            val base = dir.canonicalFile
+            val out = ArrayList<File>()
+            val walk = if (recursive) base.walkTopDown() else base.walkTopDown().maxDepth(1)
+            for (f in walk.onEnter { d -> d.canonicalFile.let { it == base || it.path.startsWith(base.path + File.separator) } }) {
+                if (f.isFile && f.name.endsWith(".note", ignoreCase = true)) {
+                    out.add(f)
+                    if (out.size >= MAX_LISTED_NOTES) break
+                }
+            }
+            return out.sortedBy { it.path }
         }
 
         fun policyFile(filesDir: File, pluginId: String): File {
@@ -57,6 +83,17 @@ class SuperRunnerPaths(root: File) {
 
     /** Logs/<name>, or SecurityException. */
     fun logFile(name: String): File = inside(logs, name, LOG_NAME, "log")
+
+    /** Undo/<name>, or SecurityException (the undo journal of one apply, technical-design-0.2.md §7.7). */
+    fun undoFile(name: String): File = inside(undo, name, UNDO_NAME, "undo journal")
+
+    /** Outputs/<folder>/<name>, or SecurityException: one folder level, fixed name patterns. */
+    fun outputFile(folder: String, name: String): File {
+        if (!OUTPUT_FOLDER.matches(folder) || folder.isBlank() || folder.trim() != folder) {
+            throw SecurityException("not an output folder name SuperRunner accepts: $folder")
+        }
+        return inside(File(outputs, folder), name, OUTPUT_NAME, "output")
+    }
 
     /** settings.json in the root (a fixed name), or SecurityException if it resolves elsewhere. */
     fun settingsFile(): File {

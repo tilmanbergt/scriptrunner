@@ -69,11 +69,42 @@ class SuperRunnerPathsTest {
     }
 
     @Test
-    fun noteFolderStaysBelowNote() {
+    fun storageFolderStaysInTheStandardFolders() {
         File(root, "Note/Work").mkdirs()
-        assertEquals(File(root.canonicalFile, "Note/Work"), SuperRunnerPaths.noteFolder(root, "Note/Work"))
-        for (bad in listOf("Note/../EXPORT", "EXPORT", "/Note", "Note//Work", "Note/./Work", "")) {
-            assertThrows(SecurityException::class.java) { SuperRunnerPaths.noteFolder(root, bad) }
+        File(root, "Document").mkdirs()
+        assertEquals(File(root.canonicalFile, "Note/Work"), SuperRunnerPaths.storageFolder(root, "Note/Work"))
+        assertEquals(File(root.canonicalFile, "Document"), SuperRunnerPaths.storageFolder(root, "Document"))
+        for (bad in listOf("Note/../Android", "Android", "/Note", "Note//Work", "Note/./Work", "", "Note/../Document")) {
+            assertThrows(SecurityException::class.java) { SuperRunnerPaths.storageFolder(root, bad) }
+        }
+    }
+
+    @Test
+    fun notesInListsNotesOnly() {
+        val work = File(root, "Note/Work/Sub").apply { mkdirs() }
+        File(root, "Note/Work/A.note").writeText("a")
+        File(work, "B.note").writeText("b")
+        File(root, "Note/Work/c.pdf").writeText("c")
+        val dir = File(root, "Note/Work")
+        assertEquals(listOf("A.note", "B.note"), SuperRunnerPaths.notesIn(dir, true).map { it.name })
+        assertEquals(listOf("A.note"), SuperRunnerPaths.notesIn(dir, false).map { it.name })
+    }
+
+    @Test
+    fun outputFilesStayInTheirFolder() {
+        File(root, "Outputs/keyword-index").mkdirs()
+        assertEquals(File(root.canonicalFile, "Outputs/keyword-index/index.csv"), paths.outputFile("keyword-index", "index.csv"))
+        for ((folder, name) in listOf("../Logs" to "x.txt", "a/b" to "x.txt", "x" to "../x.txt", "x" to "x.js", "x" to ".hidden.txt", "x" to "a/b.txt", " x" to "a.txt", "" to "a.txt")) {
+            assertThrows(SecurityException::class.java) { paths.outputFile(folder, name) }
+        }
+    }
+
+    @Test
+    fun undoJournalNames() {
+        File(root, "Undo").mkdirs()
+        assertEquals(File(root.canonicalFile, "Undo/2026-11-29_1126_standardize-keywords.json"), paths.undoFile("2026-11-29_1126_standardize-keywords.json"))
+        for (bad in listOf("../x.json", "x.json", "2026-11-29_1126_X.json", "2026-11-29_1126_a.log")) {
+            assertThrows(SecurityException::class.java) { paths.undoFile(bad) }
         }
     }
 }

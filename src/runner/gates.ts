@@ -12,17 +12,18 @@
  *
  * Each refusal is a sentence for the screen; nothing is thrown at the caller.
  */
-import {Fingerprint, fingerprintChange, Plan, plannedPages} from '../domain/plan';
+import {Change, Fingerprint, fingerprintChange, isRemoval, NoteFingerprint, Plan, plannedPages} from '../domain/plan';
 import {describeExcess, Excess, fitsPolicy, policyLogLine} from '../domain/policy';
 import {rightsLogLine, storageRelative} from '../domain/rights';
 import {changeProblem, resolveScope, ResolvedScope} from '../domain/scope';
 import {parseRights, parseScriptHeader, SCRIPT_NAME} from '../domain/scriptHeader';
 import {fileName} from '../supernote/devicePaths';
 import {getCurrentFile, isNotePath} from '../supernote/hostContext';
-import {getPageCount, getPageSize, readElements, saveCurrentNote} from '../supernote/noteFileApi';
+import {getPageCount, getPageSize, saveCurrentNote} from '../supernote/noteFileApi';
+import {readElementCount, readKeywords} from '../supernote/keywordApi';
 import {ensureFileReadPermission, ensureFileWritePermission} from '../supernote/pluginPermissions';
 import {readScript, statNote} from '../supernote/superRunnerFile';
-import {beginApply, setPhase, WriteTicket} from '../supernote/writeLock';
+import {beginApply, setPhase, WriteKind, WriteTicket} from '../supernote/writeLock';
 import {PageSize} from '../domain/plan';
 import {errorMessage} from '../utils/errorMessage';
 import {log} from '../utils/log';
@@ -60,15 +61,57 @@ export function excessMessage(excess: Excess[], lead = 'This script needs more t
 export const READ_REFUSED = "Reading isn't allowed. Allow it, then run again.";
 export const WRITE_REFUSED = "Writing isn't allowed. Allow it to apply changes.";
 
-/** The note's fingerprint; with `pages`, also the element count of each of those pages. */
-export async function fingerprintOf(note: string, pages: number[] = []): Promise<Fingerprint> {
+/** The bound note's file at Run, for the log header. */
+export async function fingerprintOf(note: string): Promise<Fingerprint> {
   const stat = await statNote(note);
   const pageCount = await getPageCount(note);
-  const pageElements: Record<number, number> = {};
+  return {path: note, mtimeMs: stat.mtimeMs, size: stat.size, pageCount};
+}
+
+/**
+ * A note's content fingerprint for the pages a plan changes (§7.5): page count, and per page its
+ * element count (getElementCounts) and its keywords, read fresh from the file.
+ */
+export async function noteFingerprint(note: string, pages: number[]): Promise<NoteFingerprint> {
+  const stat = await statNote(note);
+  const pageCount = await getPageCount(note);
+  const keywords = pages.length ? await readKeywords(note, pageCount) : [];
+  const result: NoteFingerprint = {path: note, mtimeMs: stat.mtimeMs, size: stat.size, pageCount, pages: {}};
   for (const page of pages) {
-    if (page < pageCount) {pageElements[page] = (await readElements(page, note)).length;}
+    if (page >= pageCount) {continue;}
+    result.pages[page] = {
+      elements: await readElementCount(note, page),
+      keywords: keywords.filter(k => k.page === page).map(k => k.text).sort(),
+    };
   }
-  return {path: note, mtimeMs: stat.mtimeMs, size: stat.size, pageCount, pageElements};
+  return result;
+}
+
+/** Fingerprints of every note `changes` go to. */
+export async function planFingerprints(changes: Change[]): Promise<Record<string, NoteFingerprint>> {
+  const out: Record<string, NoteFingerprint> = {};
+  for (const [note, pages] of plannedPages(changes)) {out[note] = await noteFingerprint(note, pages);}
+  return out;
+}
+
+/** "Remove 3 keywords in 2 notes: "a" on p. 2 of A.note, …" for the confirmation before Apply (I-R4). */
+export function removalsText(changes: Change[]): string | null {
+  const removals = changes.filter(isRemoval);
+  if (removals.length === 0) {return null;}
+  const notes = new Set(removals.map(c => c.note));
+  const shown = removals.slice(0, 6).map(c => `"${c.text}" on p. ${c.page + 1} of ${fileName(c.note)}`);
+  const more = removals.length > shown.length ? `, and ${removals.length - shown.length} more` : '';
+  return `Remove ${removals.length} keyword${removals.length === 1 ? '' : 's'} in ${notes.size} note${notes.size === 1 ? '' : 's'}: ${shown.join(', ')}${more}? You can undo it afterwards.`;
+}
+
+function writeKinds(changes: Change[]): WriteKind[] {
+  const kinds = new Set<WriteKind>();
+  for (const c of changes) {
+    if (c.kind === 'addRect') {kinds.add('elements');}
+    if (c.kind === 'addKeyword' || c.kind === 'renameKeyword') {kinds.add('keyword-add');}
+    if (c.kind === 'removeKeyword' || c.kind === 'renameKeyword') {kinds.add('keyword-delete');}
+  }
+  return [...kinds];
 }
 
 export async function gateRun(scriptName: string): Promise<RunGranted | GateRefusal> {
@@ -127,39 +170,57 @@ export type ApplyRefusal = {
   message: string;
   /** keep: the plan stays for another try; drop: run the script again. */
   plan: 'keep' | 'drop';
-  reason: 'policy' | 'scope' | 'write' | 'other-note' | 'changed' | 'nothing' | 'host';
+  reason: 'policy' | 'scope' | 'write' | 'confirm' | 'other-note' | 'changed' | 'nothing' | 'host';
 };
 
-export async function gateApply(plan: Plan, scope: ResolvedScope): Promise<ApplyGranted | ApplyRefusal> {
+/**
+ * Gate W (technical-design-0.2.md §7.4). `removalsConfirmed`: the person confirmed the removals
+ * (otherwise a plan with removals is refused with reason 'confirm' and the text to confirm). An undo
+ * plan (plan.undoOf) is not a script: the policy doesn't limit it, only its own notes may be written.
+ */
+export async function gateApply(plan: Plan, scope: ResolvedScope, options: {removalsConfirmed?: boolean} = {}): Promise<ApplyGranted | ApplyRefusal> {
   try {
     const checked = plan.changes.filter(c => c.checked);
     if (checked.length === 0) {return {ok: false, plan: 'keep', reason: 'nothing', message: 'No change is checked.'};}
-    // L5 again: the policy may have been narrowed since the plan was made (policy P-R5, P9).
-    const fit = fitsPolicy(scope.rights, await currentPolicy(), storageRelative(plan.note));
-    if (fit.kind === 'exceeds') {
-      return {ok: false, plan: 'keep', reason: 'policy', message: excessMessage(fit.excess, "SuperRunner's settings changed since the plan was made:").message};
-    }
-    for (const c of checked) {
-      const problem = changeProblem(scope, plan.note, c);
-      if (problem) {return {ok: false, plan: 'keep', reason: 'scope', message: `Change ${c.id} is outside this script's rights: ${problem}`};}
+    if (!plan.undoOf) {
+      // L5 again: the policy may have been narrowed since the plan was made (policy P-R5, P9).
+      const fit = fitsPolicy(scope.rights, await currentPolicy(), storageRelative(plan.note));
+      if (fit.kind === 'exceeds') {
+        return {ok: false, plan: 'keep', reason: 'policy', message: excessMessage(fit.excess, "SuperRunner's settings changed since the plan was made:").message};
+      }
+      for (const c of checked) {
+        const problem = changeProblem(scope, c.note, c);
+        if (problem) {return {ok: false, plan: 'keep', reason: 'scope', message: `Change ${c.id} is outside this script's rights: ${problem}`};}
+      }
+    } else if (checked.some(c => !plan.fingerprints[c.note])) {
+      return {ok: false, plan: 'keep', reason: 'scope', message: 'This undo names a note the apply it undoes didn\'t change.'};
     }
     if (!(await ensureFileWritePermission())) {return {ok: false, plan: 'keep', reason: 'write', message: WRITE_REFUSED};}
+    const confirm = removalsText(checked);
+    if (confirm && !options.removalsConfirmed) {return {ok: false, plan: 'keep', reason: 'confirm', message: confirm};}
     const current = await getCurrentFile();
-    if (current.path !== plan.note) {
+    if (checked.some(c => c.kind === 'addRect') && current.path !== plan.note) {
       return {ok: false, plan: 'keep', reason: 'other-note', message: `Open ${fileName(plan.note)} to apply these changes.`};
     }
-    await saveCurrentNote();
-    const now = await fingerprintOf(plan.note, plannedPages(checked));
-    const change = fingerprintChange(plan.fingerprint, now);
-    if (change) {
+    const pages = plannedPages(checked);
+    if (current.path && pages.has(current.path)) {await saveCurrentNote();}
+    const changed: string[] = [];
+    for (const [note, notePages] of pages) {
+      const before = plan.fingerprints[note];
+      const now = await noteFingerprint(note, notePages);
+      const what = before ? fingerprintChange(before, now) : 'no fingerprint';
+      if (what) {changed.push(`${fileName(note)} (${what})`);}
+    }
+    if (changed.length) {
+      const one = changed.length === 1;
       return {
         ok: false,
         plan: 'drop',
         reason: 'changed',
-        message: `${fileName(plan.note)} changed since the plan was made (${change}). Run the script again.`,
+        message: `${one ? changed[0] : `${changed.length} notes: ${changed.join(', ')}`} changed since the plan was made${one ? '' : ''}. Run the script again.`,
       };
     }
-    const ticket = beginApply(plan.runId, plan.note, 'add');
+    const ticket = beginApply(plan.runId, [...pages.keys()], writeKinds(checked));
     return {ok: true, ticket};
   } catch (e) {
     return {ok: false, plan: 'keep', reason: 'host', message: `Couldn't apply: ${errorMessage(e)}`};

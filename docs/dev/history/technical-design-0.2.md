@@ -1,6 +1,6 @@
 # Technical design: SuperRunner 0.2.0 (iteration 2)
 
-Status: v1 (2026-11-29). Accepted by Tilman, D1 and D2 confirmed. Step I0 done (device spike, §17), I1 built (§18, device test pending); I2 onwards not implemented. v2 after I0: undo journal instead of note copies (§7.7), no FILE:DELETE for keywords (D6).
+Status: v1 (2026-11-29). Accepted by Tilman, D1 and D2 confirmed. Step I0 done (device spike, §17), I1 built and tested (§18), I2 built (§20, device test pending); I3 onwards not implemented. v2 after I0: undo journal instead of note copies (§7.7), no FILE:DELETE for keywords (D6).
 
 This is the umbrella design for the next release. It covers steps 1–4 of the plan after the MVP and
 takes in two designs that already exist, with the amendments listed in §2.3:
@@ -11,6 +11,7 @@ takes in two designs that already exist, with the amendments listed in §2.3:
 | `design-runner-policy.md` | Adopted: layer L5, the rights grammar, the policy editor. Amendments §2.3. |
 | `technical-design-script-libraries.md` | Adopted: bundled `std`, the loader, error lines. Amendments §2.3. |
 | claude.ai project, `claude/use-cases-and-example-scripts.md` | Source of the use cases U1–U5 and the proposed `sn` API, now settled in §3. |
+| `design-ai-skill.md` | Adopted: the AI skill for writing scripts, steps A0–A2 in 0.2.0 (in I7), export in the plugin in 0.2.1. Pure documentation and tooling; no change to the core. |
 
 In 0.2.0 means steps 1–4:
 
@@ -19,7 +20,7 @@ In 0.2.0 means steps 1–4:
 3. **Keyword changes on the current note:** add, rename, remove (U1–U3 on one note).
 4. **Keyword changes across folders:** the same in notes that aren't open, with an undo journal.
 
-Plus the runner policy, the `std` library, and the time limit as a setting.
+Plus the runner policy, the `std` library, the time limit as a setting, and the AI skill (generated from the code, published on GitHub; `design-ai-skill.md`).
 
 **Not in 0.2.0:** handwritten headings → text boxes (U6, needs recognition and a renumbering test),
 changing titles or text boxes, deleting elements, user libraries or replacing `std`, `@param` forms,
@@ -73,7 +74,7 @@ written, undo journal, per-change results.
 | D1 | **Page numbers.** The MVP `sn` is 0-based (like the SDK). The use-cases doc proposes 1-based, and `find-pages.js` loops 1…pageCount. The draft `std.js` loops 0…pageCount−1. The libraries design says `std` follows `sn`. | **1-based in `sn` from API level 2 (confirmed).** Pages as the user sees them; the log and review already say "p. 1". The plan keeps SDK pages (0-based) inside; `sn` converts at its edge. Breaking: the three MVP example scripts change (`for (let p = 1; p <= pageCount; p++)`); `std.find` changes its loop. Now is the cheapest moment: only your own scripts exist. |
 | D2 | **Per-script consent** (MVP §8, approval per script hash) vs. **the policy as the real consent** (policy open point 1). Libraries §6.2 step 3 refers to consent. | **No per-script consent in 0.2.0 (confirmed).** The policy is the consent. The Scripts detail always shows what the script declares, in plain words, and whether it fits. Libraries §6.2 step 3 falls away. Per-script approval can come back with third-party scripts. |
 | D3 | **Rights grammar.** The concept doc has `@add`/`@modify`. The use-cases example scripts write `@change keywords` without `in`, which under the policy grammar means `current`, but they read `folder:Note`. | **The policy grammar (policy §3) is the only grammar.** The example scripts get `in folder:…` (the `-std` versions already have it). `@add`/`@modify` are a parse error naming the line and the replacement. |
-| D4 | **Kinds the grammar names but 0.2.0 can't do:** `textboxes`, `titles` (change), `elements` (delete). | **Parse error "not supported yet"** in headers and not offered in the policy editor, so nobody gets a right that does nothing. They come back with U6. |
+| D4 | **Kinds the grammar names but 0.2.0 can't do:** `textboxes`, `titles` (change), `elements` (delete). | **Parse error "not supported yet"** for `delete elements`, not offered in the policy editor, so nobody gets a right that does nothing. Adding is one kind, `elements` (§2.3): `textboxes`/`titles` name it. |
 | D5 | **Output without `@output`.** The policy requires an output place; its open point 3 asks for a default. My step 1 proposed `Outputs/<script>/`. | **Every script may write to its own folder `Outputs/<script-slug>/` without declaring it**, and `DEFAULT_POLICY` allows it (`output: own`). Other output folders need `@output folder:<name>` and the policy. Outputs are SuperRunner's own files, inside R5. |
 | D6 | **Is rename a change or a delete?** Technically it is insert + delete (use-cases §2.1). | **A rename is a change** (`@change keywords`); only `removeKeyword` is a delete. I0-3: `deleteKeyWord` works with FILE:DELETE never granted, so keyword changes need **no** FILE:DELETE; the removal confirmation (I-R4) stays, without a host dialog. FILE:DELETE is not declared in 0.2.0. |
 | D7 | **Where the policy lives.** Policy §6: plugin private folder. `settings.json` (trace) is in `EXPORT/SuperRunner/`. | **Both stay.** Harmless settings (trace, time limit) in `settings.json`, the policy in the private folder. I0-5: `getPluginDirPath` is `<pluginhost filesDir>/plugins/<pluginID>`, where the plugin's bundle lives (an update may replace it), and Kotlin's `filesDir` is the plugin host's, shared by all plugins. So the policy goes to `<filesDir>/plugin-data/<pluginID>/runner-policy.json`, with the pluginID a Kotlin constant checked against `getPluginDirPath` at start. Device test in I1: the policy survives a plugin update. |
@@ -88,7 +89,12 @@ written, undo journal, per-change results.
 - Open point 1 → D2 (policy is the consent). Open point 2 → no exclusions in 0.2.0. Open point 3 → D5.
   Open point 4 ("Allow what this script needs" shortcut) → not in 0.2.0.
 - §3 kinds → D4. §6 storage → D7.
-- P-R6 `DEFAULT_POLICY` = read current, change rect in current, output own.
+- P-R6 `DEFAULT_POLICY` = read current, change elements in current, output own.
+- §3 kinds (decided 2026-11-29, after I1): one change kind **`elements`** for adding content elements of
+  any sort (shapes, handwriting, text boxes, pictures) instead of `rect`, `textboxes`, `titles`; Settings
+  calls it "Add content elements". `rect`, `textboxes`, `titles` in a header are an error that names
+  `elements`; a stored policy with `rect` is read as `elements`. Change kinds: `elements`, `keywords`;
+  delete kinds: `keywords` (`elements` later).
 - §5.3 gate W runs once per plan, with all of the plan's notes (§7.4).
 
 **Script libraries** (`technical-design-script-libraries.md`):
@@ -351,7 +357,7 @@ FILE:DELETE: the host seems to guard native deletes in `EXPORT/` too, as it guar
 ```
 # SuperRunner run log
 script: standardize-keywords.js (sha256 1f3a…)  note: Note/Work/Meeting.note
-policy: sha256 9c2e…  read current, Note · change rect current; keywords Note · delete keywords Note · output own
+policy: sha256 9c2e…  read current, Note · change elements current; keywords Note · delete keywords Note · output own
 declared: read Note · change keywords Note · delete keywords Note
 uses: std 0.1.0 (bundled, sha256 77ab…)
 11:24:03 start Meeting.note · page 2 of 8
@@ -429,7 +435,7 @@ One throwaway build (`spike-i2/`, like `spike-s0/`), one report file, before ste
 | I4 | **std** (libraries L1–L3; L4 for `find`): loader, `std` 0.1, `gen-std`, error lines, `find-pages-std.js` | S-L1…S-L14 | S-L15 |
 | I5 | **Keyword changes on the current note** (step 3): plan v2, recorder, grouped review, gate W v2 (single note), apply keywords, removal confirmation, undo journal and Undo, `keywords-from-path.js`, `remove-keywords.js`, `std.ensure…` | K1–K5, K8–K11 | on a test note |
 | I6 | **Keyword changes across folders** (step 4): several notes per plan, per-note fingerprints, apply into closed notes, `standardize-keywords(-std).js` | K6, K7 | on a test folder |
-| I7 | Time-limit setting, Help, `docs/user/`, device test checklist, 0.2.0 | | full checklist |
+| I7 | Time-limit setting, Help, `docs/user/`, **AI skill** A1–A2 (`skill-src/`, `gen-skill` + `--check` in `npm run check`, coverage tests, `validate.js`, `skills/` committed, README section), device test checklist, 0.2.0 | skill tests 1–5 (`design-ai-skill.md` §6) | full checklist; skill evals |
 
 After I2, I3, I5 and I6 there is a build worth putting on the device; each is usable on its own.
 
@@ -507,3 +513,126 @@ with kotlinc (6 tests: `policyFile`, `noteFolder` added). Device test: `docs/dev
 - Not yet: the policy editor can't edit named output folders (only "any"); the per-kind editor stores
   one entry per kind.
 
+## 19. Skill impact
+
+What the AI skill (`design-ai-skill.md`) must say after 0.2.0. The generated parts come from the code;
+the hand-written parts are listed here so I7 has a checklist.
+
+**Generated** (A1): `sn` level 2 (§3) with handles, `sn.out`, `sn.report`, `sn.section`, `sn.count`, the
+keyword plan calls; the header grammar with places, kinds and "not supported yet" kinds (`rights.ts`);
+limits (keyword ≤ 43 characters, 20 output files / 5 MB, 2 000 result rows, output name pattern, 5-minute
+script time, pages from 1); `std` 0.1.
+
+**Hand-written:**
+- *workflow-and-safety:* declare the smallest rights; `current` before folders; the user sets the
+  policy in Settings → What scripts may do, and a script that needs more doesn't run (the Scripts tab
+  says what); report script first; removals are listed and confirmed before Apply; every keyword apply
+  can be undone with **Undo** (no note copies).
+- *pitfalls:* reading doesn't count against the time limit, but a folder run reads ~120 ms per note
+  (I0-7), so read keywords/titles/stars, not elements, across many notes; a script doesn't see its own
+  planned changes; a rename or removal must name a keyword that is on that page; two changes to one
+  keyword are an error, a repeated add is ignored; a note edited between Run and Apply refuses Apply;
+  output files are written only if the run ends without an error; 0.1 scripts counted pages from 0.
+- *errors-and-logs:* the refusal "This script needs more than SuperRunner allows: …", header errors
+  ("line N: @add: write // @change …"), "page 0 doesn't exist: pages are 1 to N", the `policy:` and
+  `declared:` log lines, trace lines.
+
+**For the code:** limits live in one module (`src/domain/limits.ts`, from I2), exported, so the skill
+generator and the code share one copy (`design-ai-skill.md` §4). `src/aiSkill/` (0.2.1) needs its own
+ESLint layer entry.
+
+## 20. As built: I2 (2026-11-29)
+
+Output files and results. Checked off the device: TypeScript, ESLint, 102 Jest tests (O1, O3, O4, results,
+limits), the release JS bundle, `SuperRunnerPaths` with kotlinc (7 tests, `outputFile` added).
+Device test: `docs/dev/device-test-i2.md`.
+
+- `src/domain/limits.ts`: every limit a script author meets, one copy (`SCRIPT_BUDGET_MS`, `MAX_CHANGES`,
+  output files, results, keyword length); `scriptClock.ts`, `planRecorder.ts`, `rights.ts` re-export.
+- `runner/outputs.ts` (`OutputCollector`): name and folder checks, 20 files / 5 MB, last write wins,
+  `flush()` after a successful run, before the log is flushed; a failed run logs "N output files not
+  written because the run failed". The own folder is the script's file-name slug (as in log names).
+- `runner/results.ts` (`ResultsCollector`): rows, sections, counts; 2 000 rows kept, the rest counted
+  and only in the log; every row also a `result` log line, counts as one `count` line at the end.
+- `sn.section`, `sn.count`, `sn.report.add`, `sn.out.write`; `sn.note()` gains `path`, `folder`,
+  `folderName`, `isCurrent` (the handle fields of §3; its methods come with I3).
+- Native `writeOutput(folder, name, text)` (replaces, ≤ 5 MB, `Outputs/<folder>/<name>` only).
+- Last run: tabs `Changes · Results · Log`, Results opens by itself after a run without changes but with
+  results; the head lists the files written. Go to: `jumpToPage` for the open bound note, else
+  `PluginFileAPI.openFile` (`noteFileApi.openNoteAt`), then the panel closes.
+- Adding content elements is one kind, `elements` (§2.3).
+
+## 21. User documentation (decided 2026-11-29, built with I2)
+
+One set of pages, browsable on GitHub and shown by **?** in the plugin:
+
+- `README.md`: for users first (what it is, what a script can do, install, safety, links), a short
+  developer section last.
+- `docs/user/*.md`: the user guide, short on purpose (the broad strokes and how the screens work;
+  few people write scripts on the device). `index.md` lists the pages in groups.
+- The AI skill (`skills/superrunner-scripting/`, I7) is the detailed reference for script authors;
+  `writing-scripts.md` and the README point to it, and it reads fine on GitHub.
+- In the plugin: `scripts/gen-user-docs.mjs` bundles `docs/user/*.md` into `src/generated/userDocs.ts`
+  (committed; `npm run check` fails when it is out of date or a link between pages is broken). The **?**
+  tab shows it with Kept GTD's help layout and Markdown pager (`ui/MarkdownBlocks.tsx`,
+  `domain/markdownBlocks.ts`, `domain/helpLinks.ts`, `domain/textLineEstimator.ts`, adapted; no
+  diagrams): topics on the left, the page on the right, links and ‹ Back, opening at the page for the
+  tab "?" was tapped on (`domain/helpTopics.ts`).
+- Rule (CLAUDE.md): a change a user would notice updates `docs/user/` in the same change, as a change a
+  script author would notice updates the skill.
+
+
+## 22. As built: I3–I7 (2026-11-29)
+
+Built in one go, as asked. Checked off the device: TypeScript, ESLint, 151 Jest tests (M, K, S-L, the
+example scripts, skill tests 2–5), `gen-user-docs`, `gen-std` and `gen-skill` checks, and
+`SuperRunnerPaths` with kotlinc (9 tests). Device test: `docs/dev/device-test-0.2.md`.
+
+**Storage roots (decided 2026-11-29).** Rights, the policy and the folder picker accept folders under
+every standard folder of the device: `Note`, `Document`, `INBOX`, `EXPORT`, `SCREENSHOT`, `MyStyle`
+(`limits.ts` `STORAGE_ROOTS`, the same list in `SuperRunnerPaths.kt`). `all` covers all of them. The
+picker starts at the list of roots. Notes can be stored in any of them; reading other file types is not
+part of 0.2.0.
+
+**I3 reading across notes.** `sn.notes({folder, recursive = true})` checks the folder against the declared
+reads (`placeCoversFolder` on `impliedReads`; `current` covers no folder), lists through the root-locked
+native `listNotes` (≤ 5 000), and reads every page count up front, so `pageCount` is a plain field.
+Handles are frozen and registered in a `WeakMap`, so `sn.report.add` and `sn.plan.*` accept them.
+`runner/readCache.ts` keeps keywords, titles and stars per note for the run (failed loads aren't cached);
+`elements()` is not cached. Reads go through `clock.hostCall`. Progress counts notes listed and read.
+
+**I4 keyword changes.** `planRecorder.ts` checks synchronously (rights, page, length ≤ 43, no line breaks,
+identical changes ignored) and at `finish()` against the keywords as the run read them: an add of an
+existing keyword is ignored; rename/remove of a missing keyword fails with the keywords that are there;
+two changes to one keyword fail naming the first line. The fingerprint per note holds, for each planned
+page, its element count and keywords (`gates.ts` `noteFingerprint`). Gate W: removals need confirmation
+(`confirm` state, "Remove and apply"); other notes need no open note unless elements are added; the
+`WriteTicket` names notes and kinds (`elements`, `keyword-add`, `keyword-delete`).
+`applyEngine.ts`: the undo journal is written first (no journal, no changes), then per note and page:
+inserts (adds and rename targets), deletes (index looked up fresh before each delete, since indexes
+shift), rectangles; the first failure stops the apply; the journal is rewritten with the results.
+
+**I5 Undo.** `startUndo()` turns the applied keyword changes into their inverses as a new plan
+(`undoOf`), with fingerprints taken now; it is reviewed and applied like any plan, and not limited by
+the runner policy (it only touches notes of the applied plan). The undo journal of an undo is named
+`undo-…`.
+
+**I6 libraries.** `// @use` is parsed with the header; `prepareLibraries` resolves and checks before any
+code runs (unknown name, library header, `@requires sn`, transform) and the Scripts tab shows the same
+problem as "● error". Each library is evaluated once on the run's clock with the script's `sn` and its
+own `sourceURL` (`sr-library-<name>.js`); its exports are frozen and wrapped so each call records the
+calling script line. Reason: after an `await` inside a library the stack no longer shows the script, so
+a change planned there is credited to the last script line that called the library (`via` names the
+library line). A library unit is not stopped when its top level finishes (its functions run later); the
+run cancels it with the script and when the script ends. `std` 0.1.0 is `src/stdlib/std.js`, bundled by
+`gen-std`.
+
+**I7.** Settings → Time limit (− / +, 1–30 minutes, `settings.json` `budgetMinutes`). The AI skill
+(A1–A2): `skill-src/` (hand parts, `CHANGES.md`, `validate/main.js`), `scripts/gen-skill.mjs`,
+`src/domain/snApiDocs.ts` (the API table the skill is generated from; skill test 2 compares it with the
+real `sn`), generated `skills/` committed and checked in `npm run check`. `validate.js` is SuperRunner's
+own `limits.ts`, `rights.ts` and `scriptHeader.ts` transpiled into one plain node file, plus checks for
+unknown `sn` members, `@use`, forbidden globals and 0-based page loops. `ci/release-skill.yml` is to be
+moved to `.github/workflows/`. `SN_API_LEVEL` lives in `limits.ts`.
+
+**Not in 0.2.0, as planned:** the skill export in the plugin (A3), personalisation (A4), user libraries.

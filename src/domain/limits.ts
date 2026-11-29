@@ -1,0 +1,41 @@
+/**
+ * Every limit a script author meets, in one place (technical-design-0.2.md §19, design-ai-skill.md §4):
+ * the code and the generated AI skill read them from here, so there is one copy of each. Pure.
+ */
+
+/** Script time a run may use before it is stopped (reading notes for the script doesn't count). */
+export const SCRIPT_BUDGET_MS = 5 * 60 * 1000;
+
+/** The script API level, `sn.version` (libraries design LR9): 1 = MVP (pages from 0), 2 = 0.2.0. */
+export const SN_API_LEVEL = 2;
+
+/** The most changes one run may propose. */
+export const MAX_CHANGES = 5000;
+
+/** Output files one run may write, and their total size (UTF-8 bytes). */
+export const MAX_OUTPUT_FILES = 20;
+export const MAX_OUTPUT_BYTES = 5 * 1024 * 1024;
+
+/** Output file names: letters, digits, space, `.`, `-`, `_`; ending in .txt, .md, .csv or .json. */
+export const OUTPUT_FILE_NAME = /^[A-Za-z0-9 _-][A-Za-z0-9 ._-]{0,79}\.(txt|md|csv|json)$/;
+
+/** Output folder names below EXPORT/SuperRunner/Outputs/ (one level). */
+export const OUTPUT_FOLDER_NAME = /^[A-Za-z0-9 _-]{1,60}$/;
+
+/** Results rows one run keeps for the Results tab (more are counted, and stay in the log). */
+export const MAX_RESULT_ROWS = 2000;
+
+/** Characters one result row's text keeps. */
+export const MAX_RESULT_TEXT = 500;
+
+/**
+ * The standard top-level folders of the Supernote's storage that rights may name (folders below them
+ * included). Notes can live in any of them.
+ */
+export const STORAGE_ROOTS = ['Note', 'Document', 'INBOX', 'EXPORT', 'SCREENSHOT', 'MyStyle'] as const;
+
+/** Notes `sn.notes()` lists at most in one call. */
+export const MAX_LISTED_NOTES = 5000;
+
+/** Supernote's keyword length limit (insertKeyWord refuses longer ones). */
+export const MAX_KEYWORD_LENGTH = 43;

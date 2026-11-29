@@ -26,6 +26,11 @@ function covered(places: Rights['read'], rs: ResolvedScope, path: string): boole
   return places.some(p => placeCoversNote(p, rel, bound));
 }
 
+/** Whether the run may read the note at `path` at all (any page). */
+export function mayRead(rs: ResolvedScope, path: string): boolean {
+  return covered(impliedReads(rs.rights), rs, path);
+}
+
 /** Why reading `page` (0-based) of the note at `path` is outside the scope, or null when it is allowed. */
 export function readProblem(rs: ResolvedScope, path: string, page: number, pageCount = rs.pageCount): string | null {
   if (!covered(impliedReads(rs.rights), rs, path)) {return `reads ${storageRelative(path)}, which this script may not read (add it to its // @read line)`;}
@@ -36,7 +41,10 @@ export function readProblem(rs: ResolvedScope, path: string, page: number, pageC
 }
 
 const CHANGE_KIND: Record<Change['kind'], {right: 'change' | 'delete'; kind: string; words: string}> = {
-  addRect: {right: 'change', kind: 'rect', words: 'add rectangles'},
+  addRect: {right: 'change', kind: 'elements', words: 'add content elements'},
+  addKeyword: {right: 'change', kind: 'keywords', words: 'change keywords'},
+  renameKeyword: {right: 'change', kind: 'keywords', words: 'change keywords'},
+  removeKeyword: {right: 'delete', kind: 'keywords', words: 'delete keywords'},
 };
 
 /** Why `change` to the note at `path` is outside the scope, or null when it is allowed. */
@@ -46,6 +54,8 @@ export function changeProblem(rs: ResolvedScope, path: string, change: Change): 
   const places = entries.filter(e => (e.kinds as string[]).includes(k.kind)).flatMap(e => e.places);
   if (places.length === 0) {return `this script may not ${k.words} (add // @${k.right} ${k.kind} to its header)`;}
   if (!covered(places, rs, path)) {return `this script may not ${k.words} in ${storageRelative(path)}`;}
-  if (change.page < 0 || change.page >= rs.pageCount) {return `page ${change.page + 1} doesn't exist`;}
+  // Rectangles go through the open note only (MVP §3.8); the recorder checks other notes' pages.
+  if (change.kind === 'addRect' && path !== rs.note) {return 'content elements can only be added to the current note';}
+  if (path === rs.note && (change.page < 0 || change.page >= rs.pageCount)) {return `page ${change.page + 1} doesn't exist`;}
   return null;
 }

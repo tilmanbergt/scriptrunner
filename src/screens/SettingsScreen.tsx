@@ -10,7 +10,7 @@ import StatusLine from '../ui/StatusLine';
 import {FONT, SPACING, useThemeColors} from '../ui/theme';
 import {policyFromPlaces, policyPlaces} from '../domain/policy';
 import {describePlaces} from '../domain/rights';
-import {formatDuration, SCRIPT_BUDGET_MS} from '../runner/scriptClock';
+import {BUDGET_MINUTES_MAX, BUDGET_MINUTES_MIN} from '../domain/settings';
 import {getSettings, getSettingsProblem, subscribeSettings, updateSettings} from '../runner/settingsStore';
 import {getPolicy, getPolicyProblem, savePolicy, subscribePolicy} from '../runner/policyStore';
 import {requestEinkRefresh} from '../utils/screenRefresh';
@@ -26,7 +26,7 @@ function Switch({on}: {on: boolean}): React.JSX.Element {
 
 const SLOTS: Array<{slot: PolicySlot; label: string}> = [
   {slot: 'read', label: 'Read'},
-  {slot: 'change:rect', label: 'Add rectangles'},
+  {slot: 'change:elements', label: 'Add content elements'},
   {slot: 'change:keywords', label: 'Change keywords'},
   {slot: 'delete:keywords', label: 'Delete keywords'},
 ];
@@ -124,12 +124,29 @@ export default function SettingsScreen(): React.JSX.Element {
       <Text style={styles.section}>Time limit</Text>
       <View style={[styles.row, {borderColor}]}>
         <View style={styles.rowText}>
-          <Text style={styles.label}>Scripts stop after {formatDuration(SCRIPT_BUDGET_MS).replace(/:00$/, '')} minutes of their own time</Text>
+          <Text style={styles.label}>
+            Scripts stop after {settings.budgetMinutes} {settings.budgetMinutes === 1 ? 'minute' : 'minutes'} of their own time
+          </Text>
           <Text style={styles.caption}>
             Reading notes for a script doesn't count, so long notes are fine; loops and waits do. Cancel stops a script any
-            time. Not adjustable yet.
+            time. {BUDGET_MINUTES_MIN} to {BUDGET_MINUTES_MAX} minutes.
           </Text>
         </View>
+        <PillButton
+          label="−"
+          disabled={settings.budgetMinutes <= BUDGET_MINUTES_MIN}
+          onPress={() => {updateSettings({budgetMinutes: settings.budgetMinutes - 1}).catch(() => undefined);}}
+          textColor={textColor}
+          borderColor={borderColor}
+        />
+        <View style={styles.gap} />
+        <PillButton
+          label="+"
+          disabled={settings.budgetMinutes >= BUDGET_MINUTES_MAX}
+          onPress={() => {updateSettings({budgetMinutes: settings.budgetMinutes + 1}).catch(() => undefined);}}
+          textColor={textColor}
+          borderColor={borderColor}
+        />
       </View>
 
       {problem ? <StatusLine text={problem} strong /> : null}
@@ -145,6 +162,7 @@ const styles = StyleSheet.create({
   rowValue: {flex: 1, fontSize: FONT.small, color: '#000000', marginRight: SPACING.md},
   muted: {color: '#888888'},
   rowText: {flex: 1, marginRight: SPACING.md},
+  gap: {width: SPACING.sm},
   label: {fontSize: FONT.medium, color: '#000000'},
   caption: {fontSize: FONT.small, color: '#666666', marginTop: 4, lineHeight: 20},
   switch: {width: 72, height: 36, borderRadius: 18, borderWidth: 2, borderColor: '#000000', alignItems: 'center', justifyContent: 'center'},

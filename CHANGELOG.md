@@ -1,21 +1,52 @@
 # Changelog
 
-## [0.2.0] - in progress
+## [0.2.0] - device test pending
 
 ### Changed
 - **Scripts count pages from 1**, as the device shows them (`sn.note().page`, `sn.elements(page)`,
   `sn.plan.addRect(page, …)`). Scripts written for 0.1 need `p = 1; p <= pageCount`.
 - A script declares what it needs in its header (`// @read`, `// @change`, `// @delete`, `// @output`).
-  Without these lines it may only read the current note; `sn.plan.addRect` needs `// @change rect`.
+  Without these lines it may only read the current note; `sn.plan.addRect` needs `// @change elements` (adding content elements: shapes,
+  handwriting, text boxes, pictures are one right).
 
 ### Added
-- Settings → **What scripts may do**: where scripts may read, add rectangles, change and delete
+- Settings → **What scripts may do**: where scripts may read, add content elements, change and delete
   keywords, and whether they may write to other output folders. A script that declares more doesn't
   run; the Scripts tab says what is too much and links to Settings. Folders are picked by browsing
   `Note/`. Saved in the plugin's private folder; the defaults are what 0.1 allowed.
 - Every run log names the policy in effect and what the script declared.
 - `sn.version` (2).
+- **Output files**: `sn.out.write(name, text)` writes `.txt`, `.md`, `.csv` or `.json` files to
+  `EXPORT/SuperRunner/Outputs/<script>/` (other folders with `// @output folder:<name>` and the setting).
+  SuperRunner writes them when the script ends without an error; a failed run writes none.
+- **Results** tab: `sn.report.add({page, text})`, `sn.section(title)`, `sn.count(key, n)`; each row has
+  **Go to** (turns the page, or opens another note at that page).
+- `sn.note()` also gives `path`, `folder`, `folderName`, `isCurrent`.
+- Example `list-text-boxes.js`.
+- **Help** (**?**) is now the user guide, the same pages as `docs/user/` on GitHub: topics on the left,
+  links between pages and **‹ Back**, opening at the page for the tab you are on. The README is written
+  for users.
 - Example `read-everything.js`, refused with the default settings.
+- **Reading across notes**: `sn.notes({folder, recursive})` gives note handles (`name`, `path`, `folder`,
+  `folderName`, `mtime`, `pageCount`, `isCurrent`) with `keywords()`, `titles()`, `stars()` and
+  `elements(page)`. Keywords, titles and stars are read once per run. Progress shows "note X of Y read".
+- Rights and settings can name folders in all standard folders: Note, Document, INBOX, EXPORT,
+  SCREENSHOT and MyStyle; the folder picker starts at the top.
+- **Keyword changes**: `sn.plan.addKeyword`, `renameKeyword`, `removeKeyword` in any note the script may
+  change (`// @change keywords in …`, `// @delete keywords in …`). Changes are grouped by note, with a
+  checkbox per note and the script's `why`. Removals are confirmed before Apply. Apply checks every
+  note's pages and keywords against the run and refuses if they changed.
+- **Undo**: before keyword changes SuperRunner writes an undo journal to `EXPORT/SuperRunner/Undo/`;
+  **Undo** after Apply proposes the reverse changes as a new plan.
+- **Libraries**: `// @use std` and `sn.use('std')` give the bundled `std` 0.1.0 (`find`, `ensureKeyword`,
+  `ensureNoKeyword`, `renameKeywords`, `kw`, `date`, `text`, `groupBy`). Errors inside it name the script
+  line that called it; the run log names the library version. An unknown library shows "● error".
+- Settings → **Time limit**: 1 to 30 minutes (default 5).
+- **AI skill** `skills/superrunner-scripting/` (and one-file `skills/superrunner-scripting.md`), generated
+  from `skill-src/` and the code by `npm run gen-skill`, with `scripts/validate.js`; README section
+  "Write scripts with AI". `ci/release-skill.yml` attaches it to releases.
+- Examples `keyword-index.js`, `find-pages.js`, `find-pages-std.js`, `standardize-keywords.js`,
+  `standardize-keywords-std.js`, `keywords-from-path.js`, `remove-keywords.js`.
 
 ## [0.1.0] - unreleased (device test pending)
 

@@ -6,7 +6,7 @@
  * Stored as JSON (runner-policy.json, in the plugin's private folder):
  *   {"version": 1,
  *    "read":   [{"places": ["current", "folder:Note/Work"]}],
- *    "change": [{"kinds": ["rect"], "places": ["current"]}, {"kinds": ["keywords"], "places": ["folder:Note/Work"]}],
+ *    "change": [{"kinds": ["elements"], "places": ["current"]}, {"kinds": ["keywords"], "places": ["folder:Note/Work"]}],
  *    "delete": [],
  *    "output": ["own"]}                     // "own" is always allowed; "all" = any folder below Outputs/
  */
@@ -17,7 +17,6 @@ import {
   CURRENT,
   DELETE_KINDS,
   DeleteKind,
-  describeKinds,
   describePlace,
   describePlaces,
   impliedReads,
@@ -28,14 +27,16 @@ import {
   Place,
   RightEntry,
   Rights,
+  rightNoun,
   rightsLogLine,
+  rightVerb,
 } from './rights';
 
 export type Policy = Rights;
 
 /** No stored policy (first start, a lost or broken file): the MVP's rights, never `all` (policy P-R6). */
 export function defaultPolicy(): Policy {
-  return {read: [CURRENT], change: [{kinds: ['rect'], places: [CURRENT]}], delete: [], output: [OWN_OUTPUT]};
+  return {read: [CURRENT], change: [{kinds: ['elements'], places: [CURRENT]}], delete: [], output: [OWN_OUTPUT]};
 }
 
 // ------------------------------------------------------------------ storage
@@ -88,7 +89,8 @@ export function parsePolicy(text: string | null): LoadedPolicy {
   const entries = <K extends string>(list: unknown, known: readonly K[], where: string): RightEntry<K>[] => {
     if (!Array.isArray(list)) {throw new Error(`${where} must be a list`);}
     return list.map((e: any, i) => {
-      const kinds = Array.isArray(e?.kinds) ? e.kinds.map(String) : null;
+      // "rect" was the first build's name for adding content elements (I1, 2026-11-29).
+      const kinds = Array.isArray(e?.kinds) ? e.kinds.map((k: unknown) => (String(k) === 'rect' ? 'elements' : String(k))) : null;
       if (!kinds || kinds.some((k: string) => !(known as readonly string[]).includes(k))) {throw new Error(`${where}[${i}]: unknown kinds`);}
       return {kinds: kinds as K[], places: toPlaces(e.places, `${where}[${i}]`)};
     });
@@ -199,13 +201,14 @@ export function fitsPolicy(declared: Rights, policy: Policy, boundNote?: string)
   return {kind: 'fits'};
 }
 
-const VERB: Record<Right, string> = {read: 'reads', change: 'changes', delete: 'deletes', output: 'writes files to'};
-const NOUN: Record<Right, string> = {read: 'reading', change: 'changes', delete: 'deletes', output: 'output files'};
+const VERB = {read: 'reads', output: 'writes files to'};
+const NOUN = {read: 'reading', output: 'output files'};
 
-/** One excess in plain words: "deletes keywords in Note/Work, but SuperRunner allows no deletes." */
+/** One excess in plain words: "deletes keywords in Note/Work, but SuperRunner allows no deleting keywords." */
 export function describeExcess(e: Excess): string {
-  const what = e.kind ? `${VERB[e.right]} ${describeKinds([e.kind])} in ${e.place}` : `${VERB[e.right]} ${e.place}`;
-  const scope = e.kind ? `${describeKinds([e.kind])} ${e.right === 'delete' ? 'deletes' : 'changes'}` : NOUN[e.right];
+  const kinded = e.kind && (e.right === 'change' || e.right === 'delete');
+  const what = kinded ? `${rightVerb(e.right as 'change' | 'delete', e.kind!)} in ${e.place}` : `${VERB[e.right as 'read' | 'output']} ${e.place}`;
+  const scope = kinded ? rightNoun(e.right as 'change' | 'delete', e.kind!) : NOUN[e.right as 'read' | 'output'];
   if (!e.allowed) {return `${what}, but SuperRunner allows no ${scope}.`;}
   if (e.reason === 'current-outside-allowed-folders') {return `${what}, but SuperRunner allows ${scope} only in ${e.allowed}, and that note isn't in it.`;}
   return `${what}, but SuperRunner allows ${scope} only in ${e.allowed}.`;
@@ -238,7 +241,7 @@ export function widensDelete(prev: Policy, next: Policy): string[] {
   for (const k of DELETE_KINDS) {
     const before = placesFor(prev.delete, k);
     for (const p of placesFor(next.delete, k)) {
-      if (!before.some(b => covers([b], p, undefined) === 'yes')) {added.push(`${describeKinds([k])} in ${describePlace(p)}`);}
+      if (!before.some(b => covers([b], p, undefined) === 'yes')) {added.push(`keywords in ${describePlace(p)}`);}
     }
   }
   return added;

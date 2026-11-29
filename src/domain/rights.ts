@@ -3,21 +3,29 @@
  * (docs/dev/history/design-runner-policy.md §3, technical-design-0.2.md §4). One grammar for both:
  *
  *   // @read    current, folder:Note/Work
- *   // @change  keywords, rect in current
+ *   // @change  keywords, elements in current
  *   // @delete  keywords in folder:Note/Work
  *   // @output  folder:keyword-index
  *
- * Places: `current` (the note open at Run), `folder:<path below the storage root>` (with subfolders),
- * `all` (every note). Paths are compared by segment, case-sensitively. Pure.
+ * Places: `current` (the note open at Run), `folder:<path below the storage root>` (with subfolders;
+ * the path starts with one of the standard folders, limits.ts STORAGE_ROOTS), `all` (every note in them). Paths are compared by segment, case-sensitively. Pure.
  */
+
+import {OUTPUT_FOLDER_NAME, STORAGE_ROOTS} from './limits';
 
 export type Place = {kind: 'current'} | {kind: 'all'} | {kind: 'folder'; path: string};
 
-/** Change kinds 0.2.0 can do, and the ones the grammar names for later (refused with a reason). */
-export const CHANGE_KINDS = ['rect', 'keywords'] as const;
+/**
+ * Change kinds 0.2.0 can do, and the ones the grammar names for later (refused with a reason).
+ * `elements`: adding content elements of any sort - shapes, handwriting, text boxes, pictures - is one
+ * right; the device makes no safety difference between them.
+ */
+export const CHANGE_KINDS = ['elements', 'keywords'] as const;
 export const DELETE_KINDS = ['keywords'] as const;
-const LATER_CHANGE_KINDS = ['textboxes', 'titles'];
-const LATER_DELETE_KINDS = ['elements'];
+export const LATER_CHANGE_KINDS: string[] = [];
+export const LATER_DELETE_KINDS = ['elements'];
+/** Words of earlier drafts, with what to write instead. */
+export const RENAMED_KINDS: Record<string, string> = {rect: 'elements', textboxes: 'elements', titles: 'elements', shapes: 'elements'};
 
 export type ChangeKind = (typeof CHANGE_KINDS)[number];
 export type DeleteKind = (typeof DELETE_KINDS)[number];
@@ -47,23 +55,31 @@ export function defaultRights(): Rights {
 }
 
 const STORAGE_ROOT = '/storage/emulated/0/';
-export const OUTPUT_FOLDER_NAME = /^[A-Za-z0-9 _-]{1,60}$/;
+export {OUTPUT_FOLDER_NAME};
 
 /** "/storage/emulated/0/Note/Work/A.note" → "Note/Work/A.note"; other paths unchanged. */
 export function storageRelative(path: string): string {
   return path.startsWith(STORAGE_ROOT) ? path.slice(STORAGE_ROOT.length) : path;
 }
 
+const ROOTS: ReadonlySet<string> = new Set(STORAGE_ROOTS);
+
+/** Whether a storage-relative path starts with one of the standard folders. */
+export function inStorageRoots(path: string): boolean {
+  return ROOTS.has(path.split('/')[0]);
+}
+
 /**
- * A folder path as rights compare it: forward slashes, no leading or trailing slash, below `Note`.
- * Returns an error sentence for `..`, `.`, empty segments or a path outside Note/.
+ * A folder path as rights compare it: forward slashes, no leading or trailing slash, starting with one
+ * of the standard folders (Note, Document, …). Returns an error sentence for `..`, `.`, empty segments
+ * or a path outside them.
  */
 export function normaliseFolder(raw: string): {path: string} | {error: string} {
   const text = storageRelative(raw.trim().replace(/\\/g, '/')).replace(/^\/+|\/+$/g, '');
   if (!text) {return {error: 'a folder needs a path, like folder:Note/Work'};}
   const segments = text.split('/');
   if (segments.some(s => s === '' || s === '.' || s === '..')) {return {error: `"${raw.trim()}" isn't a plain folder path (no //, . or ..)`};}
-  if (segments[0] !== 'Note') {return {error: `"${raw.trim()}" isn't below Note/: write folder:Note/…`};}
+  if (!ROOTS.has(segments[0])) {return {error: `"${raw.trim()}" isn't in one of the Supernote's folders (${STORAGE_ROOTS.join(', ')}): write folder:Note/…`};}
   return {path: segments.join('/')};
 }
 
@@ -80,7 +96,7 @@ export function parsePlace(text: string): {place: Place} | {error: string} {
     const f = normaliseFolder(t.slice('folder:'.length));
     return 'error' in f ? f : {place: {kind: 'folder', path: f.path}};
   }
-  return {error: `"${t}" isn't a place: use current, all or folder:Note/…`};
+  return {error: `"${t}" isn't a place: use current, all or folder:Note/… (or Document/…, INBOX/…)`};
 }
 
 function parseList<T>(text: string, one: (item: string) => {value: T} | {error: string}): {values: T[]} | {error: string} {
@@ -108,6 +124,7 @@ function parseKinds<K extends string>(text: string, known: readonly K[], later: 
     const k = item.toLowerCase();
     if ((known as readonly string[]).includes(k)) {return {value: k as K};}
     if (later.includes(k)) {return {error: `${right} "${k}" isn't supported yet`};}
+    if (right === 'change' && RENAMED_KINDS[k]) {return {error: `write "${RENAMED_KINDS[k]}" instead of "${k}": all content elements (shapes, handwriting, text boxes, pictures) are one kind`};}
     return {error: `"${item}" isn't something to ${right}: use ${known.join(' or ')}`};
   });
   return 'error' in r ? r : {kinds: [...new Set(r.values)]};
@@ -163,7 +180,7 @@ export function placeCoversNote(place: Place, notePath: string, boundNote: strin
     case 'current':
       return notePath === boundNote;
     case 'all':
-      return isInside('Note', notePath);
+      return inStorageRoots(notePath);
     case 'folder':
       return isInside(place.path, notePath);
   }
@@ -171,14 +188,26 @@ export function placeCoversNote(place: Place, notePath: string, boundNote: strin
 
 /** Whether `place` covers every note below `folder` (for sn.notes({folder})). `current` never does. */
 export function placeCoversFolder(place: Place, folder: string): boolean {
-  if (place.kind === 'all') {return isInside('Note', folder);}
+  if (place.kind === 'all') {return inStorageRoots(folder);}
   if (place.kind === 'folder') {return isInside(place.path, folder);}
   return false;
 }
 
 // ------------------------------------------------------------------ plain words
 
-const KIND_WORDS: Record<string, string> = {rect: 'rectangles', keywords: 'keywords'};
+const KIND_WORDS: Record<string, string> = {elements: 'content elements', keywords: 'keywords'};
+
+/** "adds content elements", "changes keywords", "deletes keywords". */
+export function rightVerb(right: 'change' | 'delete', kind: string): string {
+  if (right === 'delete') {return `deletes ${KIND_WORDS[kind] ?? kind}`;}
+  return kind === 'elements' ? 'adds content elements' : `changes ${KIND_WORDS[kind] ?? kind}`;
+}
+
+/** "adding content elements", "keyword changes", "deleting keywords": what the policy allows. */
+export function rightNoun(right: 'change' | 'delete', kind: string): string {
+  if (right === 'delete') {return `deleting ${KIND_WORDS[kind] ?? kind}`;}
+  return kind === 'elements' ? 'adding content elements' : `${kind === 'keywords' ? 'keyword' : kind} changes`;
+}
 
 export function describePlace(p: Place): string {
   return p.kind === 'current' ? 'the current note' : p.kind === 'all' ? 'all notes' : p.path;
@@ -200,14 +229,14 @@ export function describeOutput(o: OutputPlace): string {
 export function describeRights(r: Rights): string[] {
   const lines: string[] = [];
   lines.push(r.read.length ? `reads ${describePlaces(r.read)}` : 'reads nothing');
-  for (const e of r.change) {lines.push(`changes ${describeKinds(e.kinds)} in ${describePlaces(e.places)}`);}
-  for (const e of r.delete) {lines.push(`deletes ${describeKinds(e.kinds)} in ${describePlaces(e.places)}`);}
+  for (const e of r.change) {for (const k of e.kinds) {lines.push(`${rightVerb('change', k)} in ${describePlaces(e.places)}`);}}
+  for (const e of r.delete) {for (const k of e.kinds) {lines.push(`${rightVerb('delete', k)} in ${describePlaces(e.places)}`);}}
   const outputs = r.output.filter(o => o.kind !== 'own');
   if (outputs.length) {lines.push(`writes files to ${outputs.map(describeOutput).join(', ')}`);}
   return lines;
 }
 
-/** The rights in one short line for the run log: `read current, Note/Work · change rect current · …`. */
+/** The rights in one short line for the run log: `read current, Note/Work · change elements current · …`. */
 export function rightsLogLine(r: Rights): string {
   const p = (places: Place[]) => places.map(x => (x.kind === 'folder' ? x.path : x.kind)).join(', ');
   const entries = (list: RightEntry<string>[]) => (list.length ? list.map(e => `${e.kinds.join(', ')} ${p(e.places)}`).join('; ') : 'none');

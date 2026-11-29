@@ -16,8 +16,8 @@ const restrict = (patterns, message, sdk = true) => ({
 module.exports = {
   root: true,
   extends: '@react-native',
-  // The spikes (S0, I0) are throwaway plugins with their own rules.
-  ignorePatterns: ['spike-s0/', 'spike-i2/'],
+  // The spikes (S0, I0) are throwaway plugins with their own rules; generated files and the skill's plain-node validator aren't app code.
+  ignorePatterns: ['spike-s0/', 'spike-i2/', 'src/generated/', 'src/stdlib/std.generated.ts', 'skills/', 'skill-src/validate/'],
   rules: {
     // One-line `if (x) return y;` is the house style; braces only when a branch spans lines.
     curly: ['warn', 'multi-line'],
@@ -27,9 +27,10 @@ module.exports = {
   },
   overrides: [
     {
-      // User scripts: run by SuperRunner with `sn` in scope, top-level await and return allowed.
-      files: ['examples/scripts/**/*.js'],
-      globals: {sn: 'readonly'},
+      // User scripts and bundled libraries: run by SuperRunner with `sn` (and `exports`) in scope,
+      // top-level await and return allowed.
+      files: ['examples/scripts/**/*.js', 'src/stdlib/*.js'],
+      globals: {sn: 'readonly', exports: 'writable'},
       parserOptions: {
         sourceType: 'script',
         babelOptions: {parserOpts: {allowAwaitOutsideFunction: true, allowReturnOutsideFunction: true}},

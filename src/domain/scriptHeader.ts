@@ -3,7 +3,7 @@
  *
  *   // @name Frame every page
  *   // @desc Proposes a small rectangle on every page.
- *   // @change rect
+ *   // @change elements
  *
  * Only leading `//` lines count; the first other line ends the header. `fields` keeps the last value
  * per key; `lines` keeps every header line in order with its line number, for keys that may repeat
@@ -77,7 +77,7 @@ export function parseRights(h: ScriptHeader): RightsResult {
     switch (l.key) {
       case 'add':
       case 'modify':
-        return fail('write // @change <kinds> in <places> instead (for example // @change rect)');
+        return fail('write // @change <kinds> in <places> instead (for example // @change elements)');
       case 'read': {
         const r = parsePlaces(l.value);
         if ('error' in r) {return fail(r.error);}
@@ -110,6 +110,47 @@ export function parseRights(h: ScriptHeader): RightsResult {
   }
   if (!rights.output.some(o => o.kind === 'own')) {rights.output.unshift(OWN_OUTPUT);}
   return {ok: true, rights, declared};
+}
+
+export const LIBRARY_NAME = /^[a-z][a-z0-9-]{0,40}$/;
+const RIGHT_KEYS = ['read', 'change', 'delete', 'output', 'add', 'modify'];
+
+/** The libraries a script uses: `// @use std, other`; lines add up, a name twice is one use. */
+export function parseUses(h: ScriptHeader): {ok: true; names: string[]} | {ok: false; error: string; line: number} {
+  const names: string[] = [];
+  for (const l of headerList(h, 'use')) {
+    for (const raw of l.value.split(',').map(x => x.trim()).filter(Boolean)) {
+      if (!LIBRARY_NAME.test(raw)) {return {ok: false, error: `@use: "${raw}" isn't a library name (lower-case letters, digits and -)`, line: l.line};}
+      if (!names.includes(raw)) {names.push(raw);}
+    }
+    if (!l.value.trim()) {return {ok: false, error: '@use: name the library, like // @use std', line: l.line};}
+  }
+  return {ok: true, names};
+}
+
+export interface LibraryHeader {
+  name: string;
+  version: string;
+  requires: number;
+}
+
+/**
+ * A library's header (libraries design §5): `@library <name>`, `@version x.y.z`, `@requires sn N`;
+ * rights lines and `@use` are errors (a library acts only through the script's `sn`, LR4).
+ */
+export function parseLibraryHeader(h: ScriptHeader): {ok: true; header: LibraryHeader} | {ok: false; error: string; line: number} {
+  for (const l of h.lines) {
+    if (RIGHT_KEYS.includes(l.key) || l.key === 'use') {return {ok: false, error: `@${l.key}: a library can't declare rights or use other libraries`, line: l.line};}
+  }
+  const field = (key: string) => headerList(h, key)[0];
+  const lib = field('library');
+  const version = field('version');
+  const requires = field('requires');
+  if (!lib || !LIBRARY_NAME.test(lib.value)) {return {ok: false, error: '@library: name the library, like // @library std', line: lib?.line ?? 1};}
+  if (!version || !/^\d+\.\d+\.\d+$/.test(version.value)) {return {ok: false, error: '@version: give the version as x.y.z', line: version?.line ?? 1};}
+  const m = requires ? /^sn\s+(\d+)$/.exec(requires.value) : null;
+  if (!m) {return {ok: false, error: '@requires: give the script API level, like // @requires sn 2', line: requires?.line ?? 1};}
+  return {ok: true, header: {name: lib.value, version: version.value, requires: Number(m[1])}};
 }
 
 /** "frame-every-page.js" → "Frame every page" when the script has no @name. */

@@ -127,11 +127,73 @@ class SuperRunnerFileModule(reactContext: ReactApplicationContext) : ReactContex
         }
     }
 
-    /** Names of the subfolders of a folder below Note/ (read only; for choosing folders in Settings). */
+    /** Writes (replaces) EXPORT/SuperRunner/Undo/<name>, the undo journal of one apply. */
+    @ReactMethod
+    fun writeUndo(name: String, text: String, promise: Promise) {
+        try {
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            if (bytes.size > SuperRunnerPaths.MAX_UNDO_BYTES) throw IllegalStateException("the undo journal would be larger than 1 MB")
+            paths.undo.mkdirs()
+            FileOutputStream(paths.undoFile(name), false).use { it.write(bytes) }
+            promise.resolve(true)
+        } catch (e: Throwable) {
+            Log.e(TAG, "writeUndo failed: $name", e)
+            promise.reject("E_UNDO", e.message ?: e.toString(), e)
+        }
+    }
+
+    /** Writes (replaces) EXPORT/SuperRunner/Outputs/<folder>/<name>; returns the bytes written. */
+    @ReactMethod
+    fun writeOutput(folder: String, name: String, text: String, promise: Promise) {
+        try {
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            if (bytes.size > SuperRunnerPaths.MAX_OUTPUT_BYTES) throw IllegalStateException("$name would be larger than 5 MB")
+            File(paths.outputs, folder).mkdirs()
+            val file = paths.outputFile(folder, name)
+            FileOutputStream(file, false).use { it.write(bytes) }
+            promise.resolve(bytes.size.toDouble())
+        } catch (e: Throwable) {
+            Log.e(TAG, "writeOutput failed: $folder/$name", e)
+            promise.reject("E_OUTPUT", e.message ?: e.toString(), e)
+        }
+    }
+
+    /** Every .note below a folder of the standard folders (read only), as {path, mtimeMs, size}. */
+    @ReactMethod
+    fun listNotes(relative: String, recursive: Boolean, promise: Promise) {
+        try {
+            val dir = SuperRunnerPaths.storageFolder(STORAGE, relative)
+            val list = Arguments.createArray()
+            if (dir.isDirectory) {
+                for (f in SuperRunnerPaths.notesIn(dir, recursive)) {
+                    val m = Arguments.createMap()
+                    m.putString("path", f.path)
+                    m.putDouble("mtimeMs", f.lastModified().toDouble())
+                    m.putDouble("size", f.length().toDouble())
+                    list.pushMap(m)
+                }
+            }
+            promise.resolve(list)
+        } catch (e: Throwable) {
+            Log.e(TAG, "listNotes failed: $relative", e)
+            promise.reject("E_NOTES", e.message ?: e.toString(), e)
+        }
+    }
+
+    /**
+     * Names of the subfolders of a folder in the standard folders (read only; for choosing folders in
+     * Settings). An empty path lists the standard folders that exist.
+     */
     @ReactMethod
     fun listFolders(relative: String, promise: Promise) {
         try {
-            val dir = SuperRunnerPaths.noteFolder(STORAGE, relative)
+            if (relative.isEmpty()) {
+                val roots = Arguments.createArray()
+                SuperRunnerPaths.STORAGE_ROOTS.filter { File(STORAGE, it).isDirectory }.forEach { roots.pushString(it) }
+                promise.resolve(roots)
+                return
+            }
+            val dir = SuperRunnerPaths.storageFolder(STORAGE, relative)
             val names = Arguments.createArray()
             (dir.listFiles() ?: emptyArray())
                 .filter { it.isDirectory && !it.name.startsWith(".") }

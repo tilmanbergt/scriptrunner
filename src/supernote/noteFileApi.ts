@@ -190,7 +190,7 @@ export async function createRectElement(page: number, rect: PxRect, pen: PenInfo
  * the apply's WriteTicket for `path` is live (layer L4).
  */
 export async function insertPageElements(ticket: WriteTicket, path: string, page: number, elements: SdkElement[]): Promise<void> {
-  assertNoteWrite(ticket, path, 'insertPageElements');
+  assertNoteWrite(ticket, path, 'insertPageElements', 'elements');
   await callHost<boolean>({
     name: 'insertPageElements',
     permission: 'write',
@@ -225,6 +225,17 @@ export async function jumpToPage(page: number): Promise<boolean> {
     return !!r?.success;
   } catch (e) {
     logWarn('jumpToPage failed', errorMessage(e));
+    return false;
+  }
+}
+
+/** Opens another note at `page` (0-based) in the NOTE app (I0-6). Never throws: false when the host refused. */
+export async function openNoteAt(path: string, page: number): Promise<boolean> {
+  try {
+    const r = (await PluginFileAPI.openFile(path, page)) as SdkResponse<boolean> | null;
+    return !!r?.success;
+  } catch (e) {
+    logWarn('openNoteAt failed', errorMessage(e));
     return false;
   }
 }

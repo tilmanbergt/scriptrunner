@@ -36,7 +36,7 @@ fits can depend on the open note, and is decided at Run, after the note is bound
 script no longer fits, nothing is applied and the plan stays.
 
 **P-R6** Without a stored policy (first start of iteration 2, a lost or broken file), the policy is the MVP
-scope: read current, change rect in current, nothing else. Never `all`.
+scope: read current, change elements in current, nothing else. Never `all`.
 
 **P-R7** Only the user changes the policy, in Settings, while no script runs. Scripts can't read or change
 it through `sn`.
@@ -50,14 +50,14 @@ use-cases doc's `@change` / `@delete` a place:
 
 ```js
 // @read    current, folder:Note/Work
-// @change  keywords, rect in current
+// @change  keywords, elements in current
 // @change  keywords in folder:Note/Work/Projects
 // @delete  keywords in folder:Note/Work
 // @output  folder:keyword-index
 ```
 
 - **Places:** `current` | `folder:<path below the storage root>` (includes subfolders) | `all` (every note).
-- **Kinds:** change: `rect`, `keywords`, `textboxes`, `titles`; delete: `keywords`, `elements`.
+- **Kinds:** change: `elements` (adding content elements of any sort: shapes, handwriting, text boxes, pictures), `keywords`; delete: `keywords`, `elements` (later). Amended 2026-11-29: `rect`, `textboxes`, `titles` became `elements`.
 - `in <places>` is optional; without it the place is `current`.
 - A right can appear on several lines; the lines add up.
 - **Output** places are folders below `EXPORT/SuperRunner/Outputs/` (the native root lock allows no other).
@@ -72,7 +72,7 @@ The policy is stored and shown in the same shape: per right a list of `{kinds, p
 {
   "version": 1,
   "read":   [{ "places": ["current", "folder:Note/Work"] }],
-  "change": [{ "kinds": ["rect", "keywords"], "places": ["current"] },
+  "change": [{ "kinds": ["elements", "keywords"], "places": ["current"] },
              { "kinds": ["keywords"], "places": ["folder:Note/Work"] }],
   "delete": [],
   "output": [{ "places": ["folder:keyword-index"] }]
@@ -96,7 +96,7 @@ with `..` is invalid, the header or policy entry is rejected), compared **by seg
 | `current` | `current`, `all`, or `folder:Y` with the bound note inside Y | at Run; before binding: `depends` |
 
 **A declared entry `{kinds, places}`** fits if, for every kind and every place, some policy entry of the
-same right contains that kind and covers that place. Entries combine: kind `rect` may be covered by one
+same right contains that kind and covers that place. Entries combine: kind `elements` may be covered by one
 policy entry and `keywords` by another.
 
 **Result:**
@@ -118,7 +118,7 @@ function describeExcess(e: Excess, boundNote?: string): string;
 Examples of `describeExcess`:
 - "deletes keywords, but SuperRunner allows no deletes."
 - "changes keywords in all notes, but SuperRunner allows keyword changes only in Note/Work."
-- "changes the current note (Inbox/Call.note), but SuperRunner allows rect changes only in the current
+- "changes the current note (Inbox/Call.note), but SuperRunner allows adding content elements only in the current
   note… *(fits)*" / "…only in Note/Work, and Inbox/Call.note isn't in it."
 
 ## 5. Where it is checked
@@ -205,7 +205,7 @@ step 3. Settings shows a line when the policy allows changes but FILE:WRITE is r
 Header gets two lines:
 
 ```
-policy: sha256 9c2e…  read current, Note/Work · change rect, keywords current; keywords Note/Work · delete none · output keyword-index
+policy: sha256 9c2e…  read current, Note/Work · change elements, keywords current; keywords Note/Work · delete none · output keyword-index
 declared: read current · change keywords current
 ```
 
@@ -229,7 +229,7 @@ P1 **Fits.** Policy read current; script without header → runs as in the MVP.
 P2 **Exceeds.** Policy delete none; script `@delete keywords` → Run disabled on the list; forcing gate R
 refuses it, no script code runs, no log file, Last run names "deletes keywords".
 
-P3 **Current allowed in general.** Policy change rect in `current`; script `@change rect` → runs on any note.
+P3 **Current allowed in general.** Policy change elements in `current`; script `@change elements` → runs on any note.
 
 P4 **Current only through a folder.** Policy change keywords in `folder:Note/Work` (no `current`); script
 `@change keywords in current`:
@@ -246,8 +246,8 @@ P6 **Segment match.** Policy `folder:Note/Work`; script `folder:Note/Workshop` �
 P7 **Implied read.** Policy read current, change keywords in `folder:Note/Work`; script `@change keywords in
 folder:Note/Work` (no `@read`) → refused: reads Note/Work, but reading is allowed only for the current note.
 
-P8 **Kinds split over entries.** Policy change rect in current + keywords in current (two entries);
-script `@change rect, keywords` → fits.
+P8 **Kinds split over entries.** Policy change elements in current + keywords in current (two entries);
+script `@change elements, keywords` → fits.
 
 P9 **Narrowed before Apply.** Plan made with change keywords allowed; user removes keywords from the policy;
 Apply → nothing applied, plan stays, message names the excess; restoring the policy → Apply works.

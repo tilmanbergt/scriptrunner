@@ -4,9 +4,11 @@
  * front, so a broken script shows "● error" in the list instead of failing at Run).
  */
 import {Rights} from '../domain/rights';
-import {fallbackName, parseRights, parseScriptHeader} from '../domain/scriptHeader';
+import {fallbackName, parseRights, parseScriptHeader, parseUses} from '../domain/scriptHeader';
 import {ensureFolders, listScripts, PermissionMissing, readScript} from '../supernote/superRunnerFile';
 import {errorMessage} from '../utils/errorMessage';
+import {prepareLibraries} from './libraries';
+import {SN_VERSION} from './snApi';
 import {transformScript} from './scriptTransform';
 
 export interface ScriptEntry {
@@ -50,6 +52,13 @@ export async function loadCatalog(): Promise<CatalogResult> {
       if (header) {
         const r = parseRights(header);
         if (r.ok) {rights = r.rights;} else if (!problem) {problem = `line ${r.line}: ${r.error}`;}
+        const u = parseUses(header);
+        if (!u.ok) {
+          if (!problem) {problem = `line ${u.line}: ${u.error}`;}
+        } else if (!problem) {
+          const libs = prepareLibraries(u.names, SN_VERSION);
+          if (!libs.ok) {problem = libs.message;}
+        }
       }
       scripts.push({
         file: f.name,

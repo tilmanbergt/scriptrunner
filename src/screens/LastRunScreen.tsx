@@ -23,13 +23,19 @@ import {
   cancelRun,
   discardPlan,
   getRunState,
-  goToPage,
+  cancelConfirm,
+  confirmRemovals,
+  goToNotePage,
+  goToResult,
+  setNoteChecked,
+  startUndo,
   RunState,
   setAllChecked,
   subscribeRun,
   toggleChange,
 } from '../runner/runController';
 import {ChangeResult} from '../runner/applyEngine';
+import {ResultRow} from '../runner/results';
 import {formatDuration} from '../runner/scriptClock';
 import {requestEinkRefresh} from '../utils/screenRefresh';
 
@@ -41,7 +47,12 @@ interface Props {
   onOpenSettings: () => void;
 }
 
+type Tab = 'log' | 'changes' | 'results';
+
 const SCREEN_FLUSH_MS = 500;
+const RESULT_HEIGHT = 64;
+const NOTE_ROW_HEIGHT = 44;
+const SECTION_HEIGHT = 40;
 /** The running head (time, pages read) is redrawn this often even when no log line comes. */
 const RUNNING_TICK_MS = 1000;
 const DETAILS_WIDTH = 300;
@@ -91,30 +102,69 @@ function useThrottledRun(): RunState | null {
 
 const RESULT_MARK: Record<ChangeResult, string> = {applied: '✓', skipped: '–', failed: '✗', 'not applied': '·'};
 
-function rectText(c: Change): string {
-  return `${c.rect.x},${c.rect.y} · ${c.rect.w}×${c.rect.h}`;
+/** What a change row says, after "p. N". */
+function changeText(c: Change): {main: string; detail: string} {
+  switch (c.kind) {
+    case 'addRect':
+      return {main: 'Add rectangle', detail: `${c.rect.x},${c.rect.y} · ${c.rect.w}×${c.rect.h}`};
+    case 'addKeyword':
+      return {main: `+ keyword "${c.text}"`, detail: c.why ?? ''};
+    case 'renameKeyword':
+      return {main: `"${c.from}" → "${c.to}"`, detail: c.why ?? ''};
+    case 'removeKeyword':
+      return {main: `− keyword "${c.text}"`, detail: c.why ?? ''};
+  }
 }
 
 function runningText(run: RunState): string {
   const p = run.progress;
   const parts = [`Running… ${formatDuration(run.clock?.scriptMs() ?? 0)}`];
-  if (p.lastPage !== null && run.scope) {parts.push(`page ${p.lastPage} of ${run.scope.pageCount} read`);}
-  if (p.pagesRead > 1) {parts.push(`${p.pagesRead} pages so far`);}
+  if (p.notesListed > 0) {
+    parts.push(`note ${p.notesRead} of ${p.notesListed} read`);
+  } else if (p.lastPage !== null && run.scope) {
+    parts.push(`page ${p.lastPage} of ${run.scope.pageCount} read`);
+    if (p.pagesRead > 1) {parts.push(`${p.pagesRead} pages so far`);}
+  }
   if (run.traced) {parts.push('tracing');}
   return parts.join(' · ');
 }
 
+/** The changes list: one header row per note (with its own checkbox) when the plan has several notes. */
+type ChangeRow = {kind: 'note'; note: string; count: number; checked: number} | {kind: 'change'; change: Change};
+
+function changeRows(changes: Change[]): ChangeRow[] {
+  const notes = [...new Set(changes.map(c => c.note))];
+  if (notes.length <= 1) {return changes.map(change => ({kind: 'change', change}));}
+  return notes.flatMap(note => {
+    const inNote = changes.filter(c => c.note === note);
+    return [{kind: 'note' as const, note, count: inNote.length, checked: inNote.filter(c => c.checked).length}, ...inNote.map(change => ({kind: 'change' as const, change}))];
+  });
+}
+
+const KIND_WORDS: Record<Change['kind'], string> = {
+  addRect: 'Add rectangle',
+  addKeyword: 'Add keyword',
+  renameKeyword: 'Rename keyword',
+  removeKeyword: 'Remove keyword',
+};
+
 function Details({change, total, result}: {change: Change; total: number; result: ChangeResult | null}): React.JSX.Element {
   const rows: Array<[string, string]> = [
     ['Change', `${change.id} of ${total}`],
-    ['Kind', 'Add rectangle'],
+    ['Kind', KIND_WORDS[change.kind]],
+    ['Note', displayPath(change.note)],
     ['Page', String(change.page + 1)],
-    ['Position', `x ${change.rect.x}, y ${change.rect.y}`],
-    ['Size', `${change.rect.w} × ${change.rect.h} px`],
-    ['Layer', 'main'],
-    ['Pen', 'the pen selected when you apply'],
-    ['From', change.line ? `line ${change.line}` : 'line unknown'],
   ];
+  if (change.kind === 'addRect') {
+    rows.push(['Position', `x ${change.rect.x}, y ${change.rect.y}`], ['Size', `${change.rect.w} × ${change.rect.h} px`], ['Layer', 'main'], ['Pen', 'the pen selected when you apply']);
+  } else if (change.kind === 'renameKeyword') {
+    rows.push(['Before', change.from], ['After', change.to]);
+  } else {
+    rows.push(['Keyword', change.text]);
+  }
+  if (change.why) {rows.push(['Why', change.why]);}
+  rows.push(['From', change.line ? `line ${change.line}` : 'line unknown']);
+  if (change.via) {rows.push(['Via', change.via]);}
   if (result) {rows.push(['Result', result]);}
   return (
     <View style={styles.details}>
@@ -131,13 +181,15 @@ function Details({change, total, result}: {change: Change; total: number; result
 export default function LastRunScreen({onRunAgain, onDone, onShowNote, onOpenSettings}: Props): React.JSX.Element {
   const {textColor, borderColor} = useThemeColors();
   const run = useThrottledRun();
-  const [tab, setTab] = useState<'log' | 'changes'>('log');
+  const [tab, setTab] = useState<Tab>('log');
   const [selected, setSelected] = useState<number | null>(null);
   const planCount = run?.plan?.changes.length ?? 0;
+  const resultRows = run?.results?.rows ?? [];
+  const hasResults = !!run?.results && !run.results.empty;
   useEffect(() => {
-    if (run?.status === 'done' && planCount > 0) {setTab('changes');}
+    if (run?.status === 'done' && planCount > 0) {setTab('changes');} else if (run?.status === 'done' && hasResults) {setTab('results');}
     setSelected(null);
-  }, [run?.status, run?.runId, planCount]);
+  }, [run?.status, run?.runId, planCount, hasResults]);
 
   if (!run) {
     return (
@@ -165,7 +217,9 @@ export default function LastRunScreen({onRunAgain, onDone, onShowNote, onOpenSet
     applied ? (applied.failed || applied.notApplied ? 'Partly applied' : 'Applied') :
     planCount > 0 ? 'Nothing changed yet' : 'Read only';
 
-  const firstFailed = applied && plan ? plan.changes.findIndex(c => applied.results[c.id] === 'failed') : -1;
+  const rows = changeRows(plan?.changes ?? []);
+  const firstFailed = applied ? rows.findIndex(r => r.kind === 'change' && applied.results[r.change.id] === 'failed') : -1;
+  const removals = plan?.changes.filter(c => c.checked && c.kind === 'removeKeyword').length ?? 0;
 
   return (
     <View style={styles.root}>
@@ -196,9 +250,20 @@ export default function LastRunScreen({onRunAgain, onDone, onShowNote, onOpenSet
         />
       ) : null}
 
-      <CountTabs<'log' | 'changes'>
+      {run.outputs ? (
+        <StatusLine
+          text={[
+            run.outputs.written.length ? `Wrote ${run.outputs.written.map(w => `EXPORT/SuperRunner/${w.path}`).join(', ')}.` : '',
+            run.outputs.problem ? `${run.outputs.problem}.` : '',
+          ].filter(Boolean).join(' ')}
+          strong={!!run.outputs.problem}
+        />
+      ) : null}
+
+      <CountTabs<Tab>
         tabs={[
           {key: 'changes', label: 'Changes', count: planCount},
+          {key: 'results', label: 'Results', count: run.results?.reportedRows ?? 0},
           {key: 'log', label: 'Log', count: lines.length},
         ]}
         active={tab}
@@ -207,7 +272,43 @@ export default function LastRunScreen({onRunAgain, onDone, onShowNote, onOpenSet
       />
 
       <View style={styles.list}>
-        {tab === 'log' ? (
+        {tab === 'results' ? (
+          <PagedSection<ResultRow>
+            header={run.results?.counts.size ? run.results.countsLine() : 'Results'}
+            rows={resultRows}
+            rowHeight={r => (r.kind === 'section' ? SECTION_HEIGHT : RESULT_HEIGHT)}
+            isCountableRow={r => r.kind === 'row'}
+            resetKey={run.runId}
+            heightKey="lastRun:results"
+            emptyHint={run.results?.dropped ? 'See the log.' : 'This run reported no results.'}
+            renderRow={r =>
+              r.kind === 'section' ? (
+                <Text style={[styles.sectionRow, {borderColor}]} numberOfLines={1}>{r.title}</Text>
+              ) : (
+                <View style={[styles.resultRow, {borderColor}]}>
+                  <View style={styles.resultText}>
+                    <Text style={styles.resultMain} numberOfLines={2}>{r.text}</Text>
+                    <Text style={styles.caption} numberOfLines={1}>
+                      {r.noteName ?? ''}{r.page ? ` · p. ${r.page}` : ''}
+                    </Text>
+                  </View>
+                  {r.notePath && !running ? (
+                    <PillButton
+                      label={r.page ? `Go to p. ${r.page}` : 'Open'}
+                      onPress={() => {
+                        goToResult(r).then(ok => (ok ? onShowNote() : undefined)).catch(() => undefined);
+                      }}
+                      textColor={textColor}
+                      borderColor={borderColor}
+                    />
+                  ) : null}
+                </View>
+              )
+            }
+            textColor={textColor}
+            borderColor={borderColor}
+          />
+        ) : tab === 'log' ? (
           <PagedSection<RunLogLine>
             header={run.log.saveState === 'saved' ? `Saved: ${displayPath(LOGS_FOLDER)}/${run.log.fileName}` : 'Log'}
             rows={lines}
@@ -224,17 +325,40 @@ export default function LastRunScreen({onRunAgain, onDone, onShowNote, onOpenSet
         ) : (
           <View style={styles.changesArea}>
             <View style={styles.changeList}>
-              <PagedSection<Change>
-                header={plan ? `${fileName(plan.note)} · add only` : 'Changes'}
-                rows={plan?.changes ?? []}
-                rowHeight={() => 48}
-                resetKey={run.runId}
+              <PagedSection<ChangeRow>
+                header={plan ? (plan.undoOf ? 'Undo' : Object.keys(plan.fingerprints).length > 1 ? `${Object.keys(plan.fingerprints).length} notes` : fileName(plan.note)) : 'Changes'}
+                rows={rows}
+                rowHeight={r => (r.kind === 'note' ? NOTE_ROW_HEIGHT : 48)}
+                isCountableRow={r => r.kind === 'change'}
+                resetKey={plan?.runId ?? run.runId}
                 jumpTo={firstFailed >= 0 ? {key: `${run.runId}:failed`, index: firstFailed} : null}
                 heightKey="lastRun:changes"
                 emptyHint={run.applyMessage && !plan ? 'The plan was dropped. Run the script again.' : 'This run proposed no changes.'}
-                renderRow={c => {
+                renderRow={r => {
+                  if (r.kind === 'note') {
+                    const all = r.checked === r.count;
+                    return (
+                      <View style={[styles.noteRow, {borderColor}]}>
+                        {applied ? null : (
+                          <Pressable
+                            onPress={() => setNoteChecked(r.note, !all)}
+                            disabled={busy}
+                            hitSlop={8}
+                            accessibilityRole="checkbox"
+                            accessibilityState={{checked: all}}
+                            style={[styles.checkbox, all && styles.checkboxOn]}>
+                            <Text style={styles.checkMark}>{all ? '✓' : r.checked > 0 ? '–' : ''}</Text>
+                          </Pressable>
+                        )}
+                        <Text style={styles.noteTitle} numberOfLines={1}>{fileName(r.note)}</Text>
+                        <Text style={styles.caption}>{r.checked} of {r.count}</Text>
+                      </View>
+                    );
+                  }
+                  const c = r.change;
                   const result = applied?.results[c.id] ?? null;
                   const isSelected = selectedChange?.id === c.id;
+                  const t = changeText(c);
                   return (
                     <View style={[styles.changeRow, {borderColor}, isSelected && styles.changeRowSelected]}>
                       {result ? (
@@ -252,8 +376,8 @@ export default function LastRunScreen({onRunAgain, onDone, onShowNote, onOpenSet
                       )}
                       <Pressable style={styles.changeBody} onPress={() => setSelected(c.id)}>
                         <Text style={styles.changePage}>p. {c.page + 1}</Text>
-                        <Text style={[styles.changeText, !c.checked && !result && styles.unchecked]}>Add rectangle</Text>
-                        <Text style={styles.caption}>{rectText(c)}{result && result !== 'applied' ? ` · ${result}` : ''}</Text>
+                        <Text style={[styles.changeText, !c.checked && !result && styles.unchecked]} numberOfLines={1}>{t.main}</Text>
+                        <Text style={styles.caption} numberOfLines={1}>{t.detail}{result && result !== 'applied' ? ` · ${result}` : ''}</Text>
                       </Pressable>
                     </View>
                   );
@@ -284,6 +408,21 @@ export default function LastRunScreen({onRunAgain, onDone, onShowNote, onOpenSet
           <Text style={styles.caption}>
             Applying… {run.applyProgress ? `${run.applyProgress.done} of ${run.applyProgress.total}` : ''}
           </Text>
+        ) : reviewing && plan && run.confirm ? (
+          <>
+            <Text style={[styles.confirmText]}>{run.confirm}</Text>
+            <PillButton label="Cancel" onPress={cancelConfirm} size="large" textColor={textColor} borderColor={borderColor} />
+            <PillButton
+              label="Remove and apply"
+              onPress={() => {
+                confirmRemovals().catch(() => undefined);
+              }}
+              primary
+              size="large"
+              textColor={textColor}
+              borderColor={borderColor}
+            />
+          </>
         ) : reviewing && plan ? (
           <>
             <Text style={styles.caption}>{checkedCount} of {planCount} selected</Text>
@@ -298,7 +437,7 @@ export default function LastRunScreen({onRunAgain, onDone, onShowNote, onOpenSet
               discardPlan().catch(() => undefined);
             }} size="large" textColor={textColor} borderColor={borderColor} />
             <PillButton
-              label={`Apply ${checkedCount} change${checkedCount === 1 ? '' : 's'}`}
+              label={`Apply ${checkedCount} change${checkedCount === 1 ? '' : 's'}${removals ? ` (${removals} removal${removals === 1 ? '' : 's'})` : ''}`}
               onPress={() => {
                 applyCurrentPlan().catch(() => undefined);
               }}
@@ -318,12 +457,25 @@ export default function LastRunScreen({onRunAgain, onDone, onShowNote, onOpenSet
               {applied.notApplied ? ` · not applied ${applied.notApplied}` : ''}
               {applied.error ? ` · ${applied.error}` : ''}
             </Text>
+            {applied.undoFile ? <Text style={styles.caption}>Undo journal: EXPORT/SuperRunner/Undo/{applied.undoFile}</Text> : null}
             <View style={styles.spacer} />
-            {applied.firstPage !== null ? (
+            {applied.undo.length > 0 ? (
               <PillButton
-                label={`Go to p. ${applied.firstPage + 1}`}
+                label="Undo"
                 onPress={() => {
-                  goToPage(applied.firstPage ?? 0).then(onShowNote).catch(() => undefined);
+                  startUndo().catch(() => undefined);
+                }}
+                size="large"
+                textColor={textColor}
+                borderColor={borderColor}
+              />
+            ) : null}
+            {applied.first ? (
+              <PillButton
+                label={`Go to p. ${applied.first.page + 1}`}
+                onPress={() => {
+                  const f = applied.first;
+                  if (f) {goToNotePage(f.note, f.page).then(ok => (ok ? onShowNote() : undefined)).catch(() => undefined);}
                 }}
                 size="large"
                 textColor={textColor}
@@ -364,6 +516,9 @@ const styles = StyleSheet.create({
   detailKey: {width: 84, fontSize: FONT.small, color: '#666666'},
   detailValue: {flex: 1, fontSize: FONT.small, color: '#000000'},
   changeRow: {height: 48, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1},
+  noteRow: {height: NOTE_ROW_HEIGHT, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 2},
+  noteTitle: {flex: 1, fontSize: FONT.medium, fontWeight: '700'},
+  confirmText: {flex: 1, fontSize: FONT.small, fontWeight: '700', color: '#000000', marginRight: SPACING.sm},
   changeRowSelected: {borderLeftWidth: 4, borderLeftColor: '#000000'},
   checkbox: {width: 28, height: 28, borderWidth: 2, borderColor: '#000000', marginHorizontal: SPACING.sm, alignItems: 'center', justifyContent: 'center'},
   checkboxOn: {backgroundColor: '#000000'},
@@ -374,5 +529,9 @@ const styles = StyleSheet.create({
   changeText: {flex: 1, fontSize: FONT.medium},
   unchecked: {color: '#888888', textDecorationLine: 'line-through'},
   spacer: {flex: 1},
+  sectionRow: {height: SECTION_HEIGHT, fontSize: FONT.medium, fontWeight: '700', paddingTop: SPACING.sm, borderBottomWidth: 2},
+  resultRow: {height: RESULT_HEIGHT, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1},
+  resultText: {flex: 1, marginRight: SPACING.sm},
+  resultMain: {fontSize: FONT.small, color: '#000000'},
   footer: {flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', borderTopWidth: 1, paddingTop: SPACING.md, marginTop: SPACING.sm, gap: SPACING.sm},
 });

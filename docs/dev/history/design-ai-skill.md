@@ -1,6 +1,6 @@
 # Design: AI skill for writing SuperRunner scripts
 
-Status: DRAFT v2 (2026-11-29). Ships with 0.2.0 (source, generator, checks, GitHub); the in-plugin export
+Status: DRAFT v2 (2026-11-29); checked against `technical-design-0.2.md` v2 (after I0): backups → undo journal. Ships with 0.2.0 (source, generator, checks, GitHub); the in-plugin export
 follows in 0.2.1.
 
 Builds on `technical-design-0.2.md` ("0.2 design"), `design-runner-policy.md` and
@@ -43,7 +43,7 @@ common skill installers, and each release carries it as downloads (§5).
 | File | Source | Content |
 |---|---|---|
 | `SKILL.md` | hand | When to use; the workflow: ask → restate → write → explain → how to install and run → read errors and logs; hard rules in short; "What changed in this version" (from `CHANGES.md`) |
-| `references/workflow-and-safety.md` | hand | Interviewing a non-coder; report script first, then the change script; smallest rights; test on a copy; review, Apply, backups, restoring by hand |
+| `references/workflow-and-safety.md` | hand | Interviewing a non-coder; report script first, then the change script; smallest rights; test on a copy; review, Apply, the undo journal and **Undo** (0.2 design §7.7) |
 | `references/pitfalls.md` | hand | Timing: 5-minute limit, reading not counted, `elements()` not cached and slow across many notes; a script doesn't see its own planned changes; editing a note between Run and Apply → Apply refused; two changes to one keyword → error; repeated adds ignored |
 | `references/api.md` | generated | `sn` level 2 (0.2 design §3), one entry per function with arguments, return value, errors |
 | `references/header-and-rights.md` | generated + hand | Grammar (policy §3), places, kinds, which kinds are "not supported yet", implied reads, how the policy relates, what to tell the user to set in Settings |
@@ -155,7 +155,7 @@ A1 comes after I1–I6, because the skill describes the API as built, not as des
 ## 9. Skill impact of 0.2.0
 
 All of it is new: `sn` level 2 with 1-based pages, the rights grammar, the policy, outputs and results,
-reading across notes, keyword changes, backups, `std` 0.1.
+reading across notes, keyword changes, the undo journal and Undo (no note copies, 0.2 design §7.7), `std` 0.1.
 
 ## 10. Open points
 

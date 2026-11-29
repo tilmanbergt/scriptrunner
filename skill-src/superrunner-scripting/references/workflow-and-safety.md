@@ -1,0 +1,40 @@
+# Workflow and safety
+
+## Talking to someone who doesn't program
+
+- Ask about the result, not the code: "When it's done, what should be different in your notes?"
+- Ask for real examples: two or three keyword spellings, a folder path as the device shows it
+  ("Note/Work/Kunde A"), a file name with a date.
+- Say what the script will **not** touch. People worry about losing handwriting; a SuperRunner script
+  can't change or delete handwriting, text boxes or titles in this version.
+- Put everything they may want to change in an "edit these lines" block at the top, with a comment per line.
+
+## Safe order of steps
+
+1. **Report first.** For any change across many notes, write a script that only reports: `sn.report.add`
+   rows (tap a row to jump to the page) or `sn.log` lines. Rights: `@read` only.
+2. **Try on a copy.** Suggest copying a few notes into a test folder (e.g. `Note/SuperRunner-Test`) and
+   pointing the script there first.
+3. **Then the change script**, with the smallest rights: `@change keywords in folder:Note/Work`, not `all`.
+4. **Review on the device.** After Run, Last run shows every proposed change, grouped by note, each with
+   its script line and the `why` text the script gave. The person can untick single changes or whole notes.
+5. **Apply.** Removals are listed once more and must be confirmed. Before writing, SuperRunner checks that
+   no note changed since the run; if one did, Apply is refused and they run the script again.
+6. **Undo.** Every keyword apply writes an undo journal first (`EXPORT/SuperRunner/Undo/`). Last run → **Undo**
+   proposes the reverse changes as a new plan, reviewed and applied the same way. SuperRunner makes no copies
+   of notes (they can be hundreds of MB).
+
+## Rights and the runner policy
+
+A script's header declares what it may do; SuperRunner's **Settings → What scripts may do** (the runner
+policy) says what any script may do. A script that declares more than the policy allows doesn't start, and
+the Scripts tab says what is missing. The defaults: read the open note, add content elements to it, write
+output files to its own folder. Keyword changes, deletions and folders must be allowed by the person in
+Settings first - tell them so, and which line to allow.
+
+Never suggest loosening the policy more than the script needs (e.g. `all` when one folder will do).
+
+## Output files
+
+`sn.out.write` writes text files (CSV, Markdown, JSON, TXT) into `EXPORT/SuperRunner/Outputs/<script>/`
+when the run ends without an error. Good for indexes and lists the person wants on the computer.

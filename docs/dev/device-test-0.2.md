@@ -1,0 +1,72 @@
+# Device test: 0.2.0 (I3–I7: reading across notes, keywords, Undo, std, standard folders, time limit)
+
+For steps I3–I7 of `history/technical-design-0.2.md` (as built §22). Tick each line; note times and
+anything that reads oddly.
+
+## Prepare
+
+1. `npm run check` passes; build, push, update the plugin (the Supernote's plugin list shows 0.2.0).
+2. Push the examples: `adb push examples\scripts\. /storage/emulated/0/EXPORT/SuperRunner/Scripts/`
+3. A **test folder** with copies of 3–5 notes: `Note/SR-Test/` with one subfolder `Note/SR-Test/Kunde A/`
+   holding a note named like `2026-11-12 Kickoff.note`. Give the notes a few keywords, including variants
+   (`gtd`, `GTD`, `Gtd `) and one `todo-old`.
+4. Edit the example scripts' folder lines to `Note/SR-Test` where they name `Note/Work` or `Note`
+   (keyword-index, find-pages, find-pages-std, standardize-keywords, standardize-keywords-std,
+   keywords-from-path), or copy them under new names.
+5. Settings → What scripts may do: Read **Note/SR-Test**; Change keywords **Note/SR-Test**;
+   Delete keywords **Note/SR-Test** (confirm).
+
+## Standard folders and settings
+
+| # | Do | Expect | Scenario |
+|---|---|---|---|
+| 1 | Settings → Read → Edit → Folder | The picker starts at the list of roots (Note, Document, INBOX, EXPORT, SCREENSHOT, MyStyle - those that exist); **Use** is off there; Up goes back to the list | storage roots |
+| 2 | Pick a folder in **Document**, save, then set Read back to Note/SR-Test | Saved and shown like a Note folder | storage roots |
+| 3 | Settings → Time limit: tap **+** twice, **−** once | "Scripts stop after 6 minutes"; leave Settings and come back: still 6 | I7 |
+
+## Reading across notes
+
+| # | Do | Expect | Scenario |
+|---|---|---|---|
+| 4 | Run **Keyword index** | Results: one row per keyword with count; variants in the log; "N keywords in M notes"; head while running "note X of Y read" | M1, M3 |
+| 5 | Same with Read = **All notes** and the folder line `Note` (or a script reading `Note` recursively), all ~626 notes | Note the time in the `end` line (`reading …` part) and whether the screen stays responsive. Expect roughly 0.1 s per note | M timing |
+| 6 | Run **Find pages** and **Find pages (with std)** (adjust keyword/dates to your test notes) | The same rows in both; tapping a row opens that note at the page | M4, S-L1 |
+| 7 | A script `// @read folder:Note/SR-Test` with `await sn.notes({ folder: "Note" });` | "this script may not read Note (add // @read folder:Note …)" | M2 |
+
+## Keyword changes, confirm, Undo
+
+| # | Do | Expect | Scenario |
+|---|---|---|---|
+| 8 | Run **Standardize keywords** (with `GTD` as canonical) | Changes grouped by note; each note row has a checkbox and "x of y"; details show Before/After, Why, the script line | K2 |
+| 9 | Uncheck one note, Apply | Only the checked notes change; log "… (Note.note p. N skipped by you)"; the undo journal path is shown | K6 |
+| 10 | Open a changed note **that was closed** during Apply | The keywords are renamed (keyword list / search) | K2 |
+| 11 | Back in SuperRunner, tap **Undo**, then Apply | A new plan with the reverse changes; after Apply the keywords are as before | K8 |
+| 12 | Open the **open note**'s keyword list after a rename in it, then save the note (switch page or close it) and reopen | The new keywords are kept after saving (I0 showed them without reload; check they survive a save) | K open note |
+| 13 | Run **Remove keywords** on a note with `todo-old` | Apply shows "Remove 1 keyword in 1 note: …" with **Remove and apply** / **Cancel**; Cancel keeps the plan; Remove and apply removes it | K4 |
+| 14 | Run Standardize again, then before Apply add a keyword by hand to a note in the plan, then Apply | Refused: "… changed since the plan was made. Run the script again."; nothing changed | K5 |
+| 15 | Run **Keywords from folder and file name** | Proposes "Kunde A" and "2026-11-12" on page 1 of the Kickoff note; Apply adds them | K, examples |
+| 16 | `EXPORT/SuperRunner/Undo/` | One `.json` per keyword apply (and `undo-…` for the Undo); readable | journal |
+
+## Libraries
+
+| # | Do | Expect | Scenario |
+|---|---|---|---|
+| 17 | Run **Standardize keywords (with std)** | Same proposals as #8; details show "Via std line N" and the script line; log has `uses: std 0.1.0 (bundled, sha256 …)` | S-L5 |
+| 18 | A script with `// @use nope` | Scripts tab: "● error … doesn't have (it has: std)"; Run refuses before anything runs | S-L3 |
+| 19 | A script `// @use std` + `const std = sn.use("std"); await std.find({});` | "Error in std, line …, called from line 2: … 'folder' must be text …" | S-L6 |
+| 20 | Endless loop example with the time limit at 1 minute | Stopped after about 1 minute; set it back to 5 afterwards | I7 |
+
+## Help and skill
+
+| # | Do | Expect |
+|---|---|---|
+| 21 | **?** → Scripts and runs | Sections "Reviewing and applying" (removals, note checkboxes) and "Undo" |
+| 22 | **?** → Settings | Time limit with − / +, the standard folders |
+| 23 | On the PC: `node skills/superrunner-scripting/scripts/validate.js examples/scripts/*.js` | Every script "ok" |
+| 24 | Optional: give `skills/superrunner-scripting.md` to an AI and ask for "a script that lists all pages with a five-star in Note/SR-Test" | A read-only script with `// @read folder:Note/SR-Test`, pages from 1, that validates and runs |
+
+## Also note
+
+- Times: #5 (626 notes), and any Apply over many notes.
+- Whether the note-grouped Changes list reads well with many notes.
+- Leftovers from I0: the 194 MB backup of `spike-i2` can be deleted; the spike plugin can be uninstalled.

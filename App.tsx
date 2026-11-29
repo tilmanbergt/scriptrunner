@@ -11,6 +11,7 @@ import FirstStartScreen from './src/screens/FirstStartScreen';
 import ScriptsScreen from './src/screens/ScriptsScreen';
 import LastRunScreen from './src/screens/LastRunScreen';
 import HelpScreen from './src/screens/HelpScreen';
+import {HELP_PAGE_FOR_TAB} from './src/domain/helpTopics';
 import SettingsScreen from './src/screens/SettingsScreen';
 import {FILE_READ_PERMISSION, FILE_WRITE_PERMISSION, hasPluginPermission} from './src/supernote/pluginPermissions';
 import {getRunState, isRunning, needsAttention, startRun, subscribeRun} from './src/runner/runController';
@@ -24,6 +25,8 @@ type Mode = 'loading' | 'firstStart' | 'tabs';
 function App(): React.JSX.Element {
   const [mode, setMode] = useState<Mode>('loading');
   const [tab, setTab] = useState<AppTab | 'help'>('scripts');
+  /** The tab "?" was tapped on: help opens at its page, and "?" again returns to it. */
+  const [helpFrom, setHelpFrom] = useState<AppTab>('scripts');
   const [lastRuns, setLastRuns] = useState<Record<string, number>>({});
   const [, setTick] = useState(0);
 
@@ -73,7 +76,14 @@ function App(): React.JSX.Element {
           <TabBar
             active={tab}
             onSelect={setTab}
-            onHelp={() => setTab(tab === 'help' ? 'scripts' : 'help')}
+            onHelp={() => {
+              if (tab === 'help') {
+                setTab(helpFrom);
+              } else {
+                setHelpFrom(tab);
+                setTab('help');
+              }
+            }}
             onClose={closeView}
             lastRunBadge={badge}
           />
@@ -84,7 +94,7 @@ function App(): React.JSX.Element {
           ) : tab === 'settings' ? (
             <SettingsScreen />
           ) : (
-            <HelpScreen />
+            <HelpScreen start={HELP_PAGE_FOR_TAB[helpFrom] ?? null} />
           )}
         </>
       ) : null}

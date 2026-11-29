@@ -21,6 +21,11 @@ export interface FakeNote {
   height: number;
   mtimeMs: number;
   size: number;
+  /** Keywords in file order; `page` 0-based. getKeyWords numbers them 1, 2, … per page (I0-1). */
+  keywords: Array<{page: number; text: string}>;
+  /** 0-based pages with a five-star. */
+  stars: number[];
+  titles: Array<{page: number; X: number; Y: number; width: number; height: number; style: number; controlTrailNums: number[]}>;
 }
 
 type Grant = 0 | 1;
@@ -48,11 +53,24 @@ export const device = {
   uuid: 0,
   recycled: [] as string[],
   jumps: [] as number[],
+  /** openFile calls: "<path>#<page>". */
+  opened: [] as string[],
   /** EXPORT/SuperRunner/settings.json; null when the file doesn't exist. */
   settingsText: null as string | null,
   /** The plugin host's private runner-policy.json; null when it doesn't exist. */
   policyText: null as string | null,
   policyWrites: 0,
+  /** EXPORT/SuperRunner/Outputs: "<folder>/<name>" → text. */
+  outputs: new Map<string, string>(),
+  /** EXPORT/SuperRunner/Undo: name → JSON. */
+  undo: new Map<string, string>(),
+  failUndo: false,
+  /** getKeyWords calls (the read cache: one per note and run). */
+  keywordReads: 0,
+  /** insertKeyWord with this text fails. */
+  failKeywordInsert: null as string | null,
+  /** listNotes calls. */
+  listings: 0,
   /** Extra empty folders, as full paths ending in "/". */
   folders: [] as string[],
 
@@ -72,14 +90,21 @@ export const device = {
     this.uuid = 0;
     this.recycled = [];
     this.jumps = [];
+    this.opened = [];
     this.settingsText = null;
     this.policyText = null;
     this.policyWrites = 0;
     this.folders = [];
+    this.outputs = new Map();
+    this.listings = 0;
+    this.keywordReads = 0;
+    this.failKeywordInsert = null;
+    this.undo = new Map();
+    this.failUndo = false;
   },
 
   /** A note with `pages` pages; each page gets `textboxes[i]` text boxes and `strokes[i]` strokes. */
-  addNote(path: string, opts: {pages: number; textboxes?: number[]; strokes?: number[]}): FakeNote {
+  addNote(path: string, opts: {pages: number; textboxes?: number[]; strokes?: number[]; keywords?: Array<[number, string]>; stars?: number[]}): FakeNote {
     const pages: FakeElement[][] = [];
     for (let p = 0; p < opts.pages; p++) {
       const els: FakeElement[] = [];
@@ -92,7 +117,16 @@ export const device = {
       els.forEach((e, i) => (e.numInPage = i + 1));
       pages.push(els);
     }
-    const note = {pages, width: 1404, height: 1872, mtimeMs: 1764410000000, size: 482113};
+    const note: FakeNote = {
+      pages,
+      width: 1404,
+      height: 1872,
+      mtimeMs: 1764410000000,
+      size: 482113,
+      keywords: (opts.keywords ?? []).map(([page, text]) => ({page, text})),
+      stars: opts.stars ?? [],
+      titles: [],
+    };
     this.notes.set(path, note);
     return note;
   },
@@ -113,6 +147,20 @@ export const device = {
       n.mtimeMs += 1000;
       n.size += 10;
     }
+  },
+
+  /** Someone adds a keyword by hand on `page` (0-based) of `path`. */
+  addKeyword(path: string, page: number, text: string): void {
+    const n = this.notes.get(path);
+    if (n) {
+      n.keywords.push({page, text});
+      this.touch(path);
+    }
+  },
+
+  /** Keywords of a note as text, "p<page0>:<text>", in file order. */
+  keywordsOf(path: string): string[] {
+    return (this.notes.get(path)?.keywords ?? []).map(k => `p${k.page}:${k.text}`);
   },
 
   /** Someone writes a stroke on `page` of `path`. */
@@ -194,6 +242,62 @@ export const fakeFileAPI = {
     return ok(n.pages[page].map(e => ({...e})));
   },
   insertElements: () => err('SuperRunner must not call PluginFileAPI.insertElements'),
+  getKeyWords: (path: string, pages: number[]) => {
+    const denied = needs(READ);
+    if (denied) {return err(denied);}
+    const n = device.notes.get(path);
+    if (!n) {return err('File does not exist.');}
+    device.keywordReads++;
+    const index = new Map<number, number>();
+    const out = n.keywords.map(k => {
+      const i = (index.get(k.page) ?? 0) + 1;
+      index.set(k.page, i);
+      return {page: k.page, keyword: k.text, index: i};
+    });
+    return ok(out.filter(k => pages.includes(k.page)));
+  },
+  insertKeyWord: (path: string, page: number, text: string) => {
+    const denied = needs(WRITE);
+    if (denied) {return err(denied);}
+    const n = device.notes.get(path);
+    if (!n) {return err('File does not exist.');}
+    if (device.failKeywordInsert === text) {return err('insert failed');}
+    if (text.length > 43) {return err('exceeds the maximum length limit');}
+    n.keywords.push({page, text});
+    device.writes.push(`kw+:${path}#${page}:${text}`);
+    return ok(true);
+  },
+  deleteKeyWord: (path: string, page: number, index: number) => {
+    const denied = needs(WRITE);
+    if (denied) {return err(denied);}
+    const n = device.notes.get(path);
+    if (!n) {return err('File does not exist.');}
+    let i = 0;
+    const at = n.keywords.findIndex(k => k.page === page && ++i === index);
+    if (at < 0) {return err('no such keyword');}
+    const [gone] = n.keywords.splice(at, 1);
+    device.writes.push(`kw-:${path}#${page}:${gone.text}`);
+    return ok(true);
+  },
+  getTitles: (path: string, pages: number[]) => {
+    const n = device.notes.get(path);
+    return n ? ok(n.titles.filter(t => pages.includes(t.page))) : err('File does not exist.');
+  },
+  searchFiveStars: (path: string) => {
+    const n = device.notes.get(path);
+    return n ? ok([...n.stars]) : err('File does not exist.');
+  },
+  getElementCounts: (path: string, page: number) => {
+    const n = device.notes.get(path);
+    if (!n || !n.pages[page]) {return err('Page does not exist.');}
+    return ok(n.pages[page].length);
+  },
+  openFile: (path: string, page: number) => {
+    if (!device.notes.has(path)) {return err('File does not exist.');}
+    device.opened.push(`${path}#${page}`);
+    device.open(path, page);
+    return ok(true);
+  },
 };
 
 export const fakeNoteAPI = {
@@ -242,7 +346,8 @@ export const fakeSuperRunnerFile = {
   },
   listFolders: async (relative: string) => {
     if (needs(READ)) {throw new Error('no READ permission');}
-    if (!/^Note(\/[^/.][^/]*)*$/.test(relative)) {throw new Error(`not a folder below Note/: ${relative}`);}
+    if (relative === '') {return ['Note', 'Document', 'INBOX', 'EXPORT', 'SCREENSHOT', 'MyStyle'].filter(r => [...device.notes.keys(), ...device.folders].some(p => p.startsWith(`/storage/emulated/0/${r}/`)));}
+    if (!/^(Note|Document|INBOX|EXPORT|SCREENSHOT|MyStyle)(\/[^/.][^/]*)*$/.test(relative)) {throw new Error(`not a folder in the standard folders: ${relative}`);}
     const prefix = `/storage/emulated/0/${relative}/`;
     const names = new Set<string>();
     for (const path of [...device.notes.keys(), ...device.folders]) {
@@ -252,6 +357,33 @@ export const fakeSuperRunnerFile = {
       }
     }
     return [...names].sort((a, b) => a.localeCompare(b));
+  },
+  listNotes: async (relative: string, recursive: boolean) => {
+    if (needs(READ)) {throw new Error('no READ permission');}
+    if (!/^(Note|Document|INBOX|EXPORT|SCREENSHOT|MyStyle)(\/[^/.][^/]*)*$/.test(relative)) {throw new Error(`not a folder in the standard folders: ${relative}`);}
+    device.listings++;
+    const prefix = `/storage/emulated/0/${relative}/`;
+    return [...device.notes.entries()]
+      .filter(([p]) => p.startsWith(prefix) && (recursive || !p.slice(prefix.length).includes('/')))
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([path, n]) => ({path, mtimeMs: n.mtimeMs, size: n.size}));
+  },
+  writeOutput: async (folder: string, name: string, text: string) => {
+    if (needs(WRITE)) {throw new Error('no WRITE permission');}
+    if (!/^[A-Za-z0-9 _-]{1,60}$/.test(folder) || !/^[A-Za-z0-9 _-][A-Za-z0-9 ._-]{0,79}\.(txt|md|csv|json)$/.test(name)) {
+      throw new Error(`not an output name SuperRunner accepts: ${folder}/${name}`);
+    }
+    device.outputs.set(`${folder}/${name}`, text);
+    device.writes.push(`out:${folder}/${name}`);
+    return text.length;
+  },
+  writeUndo: async (name: string, text: string) => {
+    if (needs(WRITE)) {throw new Error('no WRITE permission');}
+    if (device.failUndo) {throw new Error('disk full');}
+    if (!/^\d{4}-\d{2}-\d{2}_\d{4}_[a-z0-9-]{1,60}\.json$/.test(name)) {throw new Error(`not an undo journal name: ${name}`);}
+    device.undo.set(name, text);
+    device.writes.push(`undo:${name}`);
+    return true;
   },
   readPolicy: async (pluginId: string) => {
     if (!/^[a-z0-9]{8,32}$/.test(pluginId)) {throw new Error('not a plugin ID');}

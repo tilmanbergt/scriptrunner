@@ -5,7 +5,7 @@
  */
 import {device} from '../../test-helpers/fakeDevice';
 import {forgetPermissionGrants} from '../../src/supernote/pluginPermissions';
-import {applyCurrentPlan, discardPlan, getRunState, resetRunForTests, setAllChecked, startRun, toggleChange} from '../../src/runner/runController';
+import {applyCurrentPlan, discardPlan, getRunState, goToResult, resetRunForTests, setAllChecked, startRun, toggleChange} from '../../src/runner/runController';
 import {loadSettings, resetSettingsForTests, updateSettings, getSettings} from '../../src/runner/settingsStore';
 import {getPolicy, getPolicyProblem, loadPolicy, resetPolicyForTests, savePolicy} from '../../src/runner/policyStore';
 import {defaultPolicy, serializePolicy} from '../../src/domain/policy';
@@ -29,7 +29,7 @@ const COUNT = [
 
 const FRAME = [
   '// @name Frame every page',
-  '// @change rect',
+  '// @change elements',
   'const { pageCount } = sn.note();',
   'for (let p = 1; p <= pageCount; p++) sn.plan.addRect(p, { x: 20, y: 20, w: 100, h: 100 });',
 ].join('\n');
@@ -122,7 +122,7 @@ test('S10 a script error names line 4', async () => {
 });
 
 test('S11 a runaway script is stopped by the budget, no plan kept', async () => {
-  device.scripts.set('spin.js', '// @change rect\nsn.plan.addRect(1, { x: 1, y: 1, w: 1, h: 1 });\nwhile (true) {}');
+  device.scripts.set('spin.js', '// @change elements\nsn.plan.addRect(1, { x: 1, y: 1, w: 1, h: 1 });\nwhile (true) {}');
   await startRun('spin.js', {budgetMs: 300});
   const s = getRunState()!;
   expect(s.status).toBe('failed');
@@ -151,7 +151,7 @@ test('the sn object is frozen and has no write function', async () => {
   device.scripts.set('poke.js', 'try { sn.plan.write = 1; } catch (e) { sn.log("frozen"); }\nreturn Object.keys(sn).join(",") + "|" + Object.keys(sn.plan).join(",");');
   await startRun('poke.js');
   expect(lines()).toContain('log frozen');
-  expect(lines()).toContain('info result: "version,note,elements,log,plan|addRect"');
+  expect(lines()).toContain('info result: "version,note,notes,elements,log,section,count,report,out,plan,use|addRect,addKeyword,renameKeyword,removeKeyword"');
 });
 
 describe('S15/S16/S18 phase lock and tickets', () => {
@@ -171,7 +171,7 @@ describe('S15/S16/S18 phase lock and tickets', () => {
     expect(granted.ok).toBe(true);
     if (!granted.ok) {return;}
     const el = await createRectElement(0, {x: 1, y: 1, w: 1, h: 1}, device.pen);
-    await expect(insertPageElements(granted.ticket, OTHER, 0, [el])).rejects.toThrow(/may only write/);
+    await expect(insertPageElements(granted.ticket, OTHER, 0, [el])).rejects.toThrow(/may not write/);
     const forged = {...granted.ticket};
     await expect(insertPageElements(forged, NOTE, 0, [el])).rejects.toThrow(/write ticket/);
     await insertPageElements(granted.ticket, NOTE, 0, [el]);
@@ -329,7 +329,7 @@ describe('tracing, progress and settings', () => {
 
   test('the setting is saved to settings.json; without write it holds in memory and says so', async () => {
     await updateSettings({traceSnCalls: true});
-    expect(JSON.parse(device.settingsText!)).toEqual({traceSnCalls: true});
+    expect(JSON.parse(device.settingsText!)).toEqual({traceSnCalls: true, budgetMinutes: 5});
     device.granted[WRITE] = 0;
     const saved = await updateSettings({traceSnCalls: false});
     expect(saved).toBe(false);
@@ -341,7 +341,7 @@ describe('runner policy (P2, P4, P9–P11, P13) and pages from 1 (G1)', () => {
   const WORK_ONLY = {
     ...defaultPolicy(),
     read: [{kind: 'folder' as const, path: 'Note/Work'}],
-    change: [{kinds: ['rect' as const], places: [{kind: 'folder' as const, path: 'Note/Work'}]}],
+    change: [{kinds: ['elements' as const], places: [{kind: 'folder' as const, path: 'Note/Work'}]}],
   };
 
   test('P2 a script that needs more than allowed: no script code runs, no log file', async () => {
@@ -381,7 +381,7 @@ describe('runner policy (P2, P4, P9–P11, P13) and pages from 1 (G1)', () => {
     expect(saved.ok).toBe(true);
     await applyCurrentPlan();
     let st = getRunState()!;
-    expect(st.applyMessage).toMatch(/^SuperRunner's settings changed since the plan was made: changes rectangles in the current note/);
+    expect(st.applyMessage).toMatch(/^SuperRunner's settings changed since the plan was made: adds content elements in the current note/);
     expect(st.plan).not.toBeNull();
     expect(st.applied).toBeNull();
     expect(device.writes.filter(w => w.startsWith('note:'))).toEqual([]);
@@ -412,8 +412,8 @@ describe('runner policy (P2, P4, P9–P11, P13) and pages from 1 (G1)', () => {
   test('P13 every run log names the policy and what the script declared', async () => {
     await startRun('frame-every-page.js');
     const text = [...device.logs.values()][0];
-    expect(text).toMatch(/\npolicy: sha256 [0-9a-f]{12}… {2}read current · change rect current · delete none · output own\n/);
-    expect(text).toMatch(/\ndeclared: read current · change rect current · delete none · output own\n/);
+    expect(text).toMatch(/\npolicy: sha256 [0-9a-f]{12}… {2}read current · change elements current · delete none · output own\n/);
+    expect(text).toMatch(/\ndeclared: read current · change elements current · delete none · output own\n/);
   });
 
   test('G1 pages count from 1 in scripts', async () => {
@@ -423,5 +423,111 @@ describe('runner policy (P2, P4, P9–P11, P13) and pages from 1 (G1)', () => {
     device.scripts.set('zero.js', 'await sn.elements(0);');
     await startRun('zero.js');
     expect(getRunState()!.message).toMatch(/line 1: .*page 0 doesn't exist: pages are 1 to 3/);
+  });
+});
+
+describe('output files and results (O1, O3, O4)', () => {
+  const OTHER_IN_WORK = '/storage/emulated/0/Note/Work/Other.note';
+
+  test('O1 files are written when the run ends without an error, into Outputs/<script>/', async () => {
+    device.scripts.set('report.js', 'sn.out.write("a.csv", "page,n\\n1,2\\n");\nsn.out.write("a.csv", "replaced");\nsn.out.write("b.md", "# B");');
+    await startRun('report.js');
+    expect(device.outputs.get('report/a.csv')).toBe('replaced');
+    expect(device.outputs.get('report/b.md')).toBe('# B');
+    expect(getRunState()!.outputs).toMatchObject({written: [{path: 'Outputs/report/a.csv'}, {path: 'Outputs/report/b.md'}], problem: null});
+    expect(lines()).toContain('out Outputs/report/a.csv (8 B)');
+  });
+
+  test('O1 a failed run writes no files and says so', async () => {
+    device.scripts.set('fails.js', 'sn.out.write("a.csv", "x");\nthrow new Error("boom");');
+    await startRun('fails.js');
+    expect(device.outputs.size).toBe(0);
+    expect(getRunState()!.outputs).toEqual({written: [], problem: '1 output file not written because the run failed'});
+    expect(lines()).toContain('info 1 output file not written because the run failed');
+  });
+
+  test('O1 writing refused at Run: the files are not written, the run still ends', async () => {
+    device.granted[WRITE] = 0;
+    device.answers[WRITE] = 0;
+    device.scripts.set('report.js', 'sn.out.write("a.txt", "x");');
+    await startRun('report.js');
+    expect(getRunState()!.status).toBe('done');
+    expect(getRunState()!.outputs?.problem).toMatch(/1 output file not written: Writing isn't allowed/);
+    expect(device.outputs.size).toBe(0);
+  });
+
+  test('O3 names and folders: undeclared folder, bad names and limits throw naming the line', async () => {
+    const cases: Array<[string, RegExp]> = [
+      ['sn.out.write("a.txt", "x", { folder: "shared" });', /line 1: .*folder "shared" isn't declared: add \/\/ @output folder:shared/],
+      ['sn.out.write("../a.txt", "x");', /isn't an output file name/],
+      ['sn.out.write("a.js", "x");', /isn't an output file name/],
+      ['sn.out.write("a.txt", 5);', /the text must be a string/],
+      ['for (let i = 0; i < 21; i++) sn.out.write(`f${i}.txt`, "x");', /more than 20 output files/],
+      ['sn.out.write("big.txt", "x".repeat(6 * 1024 * 1024));', /larger than 5 MB/],
+    ];
+    for (const [src, msg] of cases) {
+      device.scripts.set('out.js', src);
+      await startRun('out.js');
+      expect(getRunState()!.message).toMatch(msg);
+    }
+    expect(device.outputs.size).toBe(0);
+  });
+
+  test('O3 a declared folder is written; the policy must allow it', async () => {
+    device.scripts.set('shared.js', '// @output folder:shared\nsn.out.write("a.txt", "x", { folder: "shared" });');
+    await startRun('shared.js');
+    expect(getRunState()!.refusal).toBe('policy');
+    await savePolicy({...defaultPolicy(), output: [{kind: 'own'}, {kind: 'all'}]});
+    await startRun('shared.js');
+    expect(device.outputs.get('shared/a.txt')).toBe('x');
+  });
+
+  test('results: rows, sections, counts, mirrored in the log', async () => {
+    device.scripts.set('res.js', [
+      'sn.section("Text boxes");',
+      'for (let p = 1; p <= 3; p++) { const n = (await sn.elements(p, { type: "textbox" })).length; if (n) sn.report.add({ page: p, text: `${n} text boxes` }); sn.count("boxes", n); }',
+      'sn.report.add({ text: "no page" });',
+      'sn.count("pages");',
+    ].join('\n'));
+    await startRun('res.js');
+    const r = getRunState()!.results!;
+    expect(r.rows.map(x => (x.kind === 'section' ? `# ${x.title}` : `${x.noteName} ${x.page} ${x.text}`))).toEqual([
+      '# Text boxes',
+      'Meeting.note 1 2 text boxes',
+      'Meeting.note 3 3 text boxes',
+      'Meeting.note null no page',
+    ]);
+    expect(r.countsLine()).toBe('boxes 5 · pages 1');
+    expect(lines()).toContain('result Meeting.note p. 3: 3 text boxes');
+    expect(lines()).toContain('count boxes 5 · pages 1');
+  });
+
+  test('results: page and note are checked', async () => {
+    device.scripts.set('res.js', 'sn.report.add({ page: 9, text: "x" });');
+    await startRun('res.js');
+    expect(getRunState()!.message).toMatch(/line 1: .*page 9 doesn't exist: pages are 1 to 3/);
+    device.addNote(OTHER_IN_WORK, {pages: 2});
+    device.scripts.set('res.js', 'sn.report.add({ note: { path: "Note/Work/Other.note" }, text: "x" });');
+    await startRun('res.js');
+    expect(getRunState()!.message).toMatch(/Note\/Work\/Other.note isn't a note this script may read/);
+  });
+
+  test('O4 Go to: the open bound note turns the page; another note is opened at the page', async () => {
+    device.addNote(OTHER_IN_WORK, {pages: 2});
+    device.policyText = serializePolicy({...defaultPolicy(), read: [{kind: 'folder', path: 'Note/Work'}]});
+    await loadPolicy();
+    device.scripts.set('res.js', '// @read current, folder:Note/Work\nsn.report.add({ page: 3, text: "here" });\nsn.report.add({ note: { path: "Note/Work/Other.note" }, page: 2, text: "there" });');
+    await startRun('res.js');
+    const [here, there] = getRunState()!.results!.rows;
+    expect(await goToResult(here)).toBe(true);
+    expect(device.jumps).toEqual([2]);
+    expect(await goToResult(there)).toBe(true);
+    expect(device.opened).toEqual([`${OTHER_IN_WORK}#1`]);
+  });
+
+  test('sn.note() has path and folder for results', async () => {
+    device.scripts.set('n.js', 'const n = sn.note();\nreturn [n.path, n.folder, n.folderName, n.isCurrent];');
+    await startRun('n.js');
+    expect(lines()).toContain('info result: ["Note/Work/Meeting.note","Note/Work","Work",true]');
   });
 });

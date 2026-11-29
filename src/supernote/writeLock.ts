@@ -2,8 +2,9 @@
  * Phase lock and write tickets (layer L4, docs/dev/history/technical-design-mvp.md §3.4.5).
  *
  * One module-level phase: idle | running | review | applying. A note can only be written while
- * applying, and only with the WriteTicket that gate W issued for that run and that note. Every
- * note-writing call in supernote/noteFileApi.ts calls assertNoteWrite first.
+ * applying, and only with the WriteTicket that gate W issued for that run, for the notes and the
+ * change kinds of its plan (technical-design-0.2.md §7.4). Every note-writing call in
+ * supernote/noteFileApi.ts and supernote/keywordApi.ts calls assertNoteWrite first.
  *
  * beginApply may only be imported by runner/gates.ts (lint rule in .eslintrc.js); tickets are
  * recognised by identity (a WeakSet), so a ticket-shaped object made anywhere else doesn't work.
@@ -12,10 +13,13 @@ import {log, logError} from '../utils/log';
 
 export type Phase = 'idle' | 'running' | 'review' | 'applying';
 
+/** What a write does: add content elements, add a keyword, delete a keyword. */
+export type WriteKind = 'elements' | 'keyword-add' | 'keyword-delete';
+
 export interface WriteTicket {
   readonly runId: string;
-  readonly note: string;
-  readonly allows: 'add' | 'add+delete';
+  readonly notes: ReadonlySet<string>;
+  readonly kinds: ReadonlySet<WriteKind>;
 }
 
 export class PhaseError extends Error {
@@ -55,9 +59,9 @@ export function setPhase(next: Exclude<Phase, 'applying'>): void {
 }
 
 /** Gate W, after all its checks passed: the one way into the applying phase. */
-export function beginApply(runId: string, note: string, allows: WriteTicket['allows']): WriteTicket {
+export function beginApply(runId: string, notes: string[], kinds: WriteKind[]): WriteTicket {
   if (phase === 'applying') {throw new PhaseError('an apply is already running');}
-  const ticket: WriteTicket = Object.freeze({runId, note, allows});
+  const ticket: WriteTicket = Object.freeze({runId, notes: new Set(notes), kinds: new Set(kinds)});
   issued.add(ticket);
   current = ticket;
   enter('applying');
@@ -71,12 +75,13 @@ export function endApply(ticket: WriteTicket): void {
   if (phase === 'applying') {enter('idle');}
 }
 
-/** Throws PhaseError unless `ticket` is the live ticket for writing `path` right now. */
-export function assertNoteWrite(ticket: WriteTicket | null | undefined, path: string, call: string): void {
+/** Throws PhaseError unless `ticket` is the live ticket for this kind of write to `path` right now. */
+export function assertNoteWrite(ticket: WriteTicket | null | undefined, path: string, call: string, kind: WriteKind): void {
   let problem: string | null = null;
   if (phase !== 'applying') {problem = 'note writes are only possible while applying';}
   else if (!ticket || !issued.has(ticket) || ticket !== current) {problem = 'note writes need the write ticket of the running apply';}
-  else if (ticket.note !== path) {problem = `this apply may only write ${ticket.note}`;}
+  else if (!ticket.notes.has(path)) {problem = `this apply may not write ${path}`;}
+  else if (!ticket.kinds.has(kind)) {problem = `this apply may not ${kind === 'elements' ? 'add content elements' : kind === 'keyword-add' ? 'add keywords' : 'delete keywords'}`;}
   if (problem) {
     logError(`${call}: refused (${problem})`, path);
     throw new PhaseError(problem);

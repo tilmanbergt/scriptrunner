@@ -15,6 +15,13 @@ export interface ScriptFileInfo {
   mtimeMs: number;
 }
 
+export interface NoteFileInfo {
+  /** Full device path. */
+  path: string;
+  mtimeMs: number;
+  size: number;
+}
+
 export interface NoteStat {
   exists: boolean;
   mtimeMs: number;
@@ -30,6 +37,9 @@ interface SuperRunnerFileNative {
   readSettings(): Promise<string | null>;
   writeSettings(text: string): Promise<boolean>;
   listFolders(relative: string): Promise<string[]>;
+  listNotes(relative: string, recursive: boolean): Promise<NoteFileInfo[]>;
+  writeOutput(folder: string, name: string, text: string): Promise<number>;
+  writeUndo(name: string, text: string): Promise<boolean>;
   readPolicy(pluginId: string): Promise<string | null>;
   writePolicy(pluginId: string, text: string): Promise<boolean>;
 }
@@ -120,8 +130,32 @@ export async function writePolicyFile(text: string): Promise<void> {
   await call('writePolicy', () => native().writePolicy(PLUGIN_ID, text));
 }
 
-/** Subfolder names of a folder below Note/ ("Note/Work"), for choosing folders in Settings. Needs FILE:READ. */
+/**
+ * Subfolder names of a folder in the standard folders ("Note/Work"; "" lists the standard folders), for
+ * choosing folders in Settings. Needs FILE:READ.
+ */
 export async function listNoteFolders(relative: string): Promise<string[]> {
   if (!(await ensureFileReadPermission())) {throw new PermissionMissing('read');}
   return call('listFolders', () => native().listFolders(relative));
+}
+
+/**
+ * Writes (replaces) EXPORT/SuperRunner/Outputs/<folder>/<name>. Uses the FILE:WRITE grant gate R asked
+ * for, never asks itself: PermissionMissing('write') when not granted. Returns the bytes written.
+ */
+export async function writeOutputFile(folder: string, name: string, text: string): Promise<number> {
+  if (!(await hasPluginPermission(FILE_WRITE_PERMISSION))) {throw new PermissionMissing('write');}
+  return call('writeOutput', () => native().writeOutput(folder, name, text));
+}
+
+/** Every .note below a folder of the standard folders (storage-relative, "Note/Work"), sorted by path. Needs FILE:READ. */
+export async function listNoteFiles(relative: string, recursive: boolean): Promise<NoteFileInfo[]> {
+  if (!(await ensureFileReadPermission())) {throw new PermissionMissing('read');}
+  return call('listNotes', () => native().listNotes(relative, recursive));
+}
+
+/** Writes (replaces) EXPORT/SuperRunner/Undo/<name>, an apply's undo journal. Uses FILE:WRITE, never asks. */
+export async function writeUndoFile(name: string, text: string): Promise<void> {
+  if (!(await hasPluginPermission(FILE_WRITE_PERMISSION))) {throw new PermissionMissing('write');}
+  await call('writeUndo', () => native().writeUndo(name, text));
 }

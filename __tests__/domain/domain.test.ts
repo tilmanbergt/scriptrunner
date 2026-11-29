@@ -1,4 +1,4 @@
-import {describeChange, fingerprintChange, pageProblem, plannedPages, rectProblem, sameFingerprint} from '../../src/domain/plan';
+import {describeChange, fingerprintChange, inverseOf, pageProblem, plannedPages, rectProblem, sameFingerprint} from '../../src/domain/plan';
 import {parseSettings, serializeSettings} from '../../src/domain/settings';
 import {formatDuration, ScriptClock} from '../../src/runner/scriptClock';
 import {changeProblem, readProblem, resolveScope} from '../../src/domain/scope';
@@ -24,44 +24,57 @@ describe('plan', () => {
     expect(pageProblem(9, 8)).toMatch(/pages are 1 to 8/);
     expect(pageProblem(1.5, 8)).toMatch(/whole number/);
   });
-  test('describeChange and fingerprints', () => {
-    expect(describeChange({id: 1, kind: 'addRect', page: 2, rect: {x: 20, y: 20, w: 100, h: 100}, checked: true})).toBe('p. 3 addRect 20,20 100×100');
-    const f = {path: 'a.note', mtimeMs: 1, size: 2, pageCount: 3, pageElements: {0: 4, 2: 1}};
+  test('describeChange', () => {
+    const base = {id: 1, note: '/n/A.note', page: 2, checked: true};
+    expect(describeChange({...base, kind: 'addRect', rect: {x: 20, y: 20, w: 100, h: 100}})).toBe('p. 3 addRect 20,20 100×100');
+    expect(describeChange({...base, kind: 'addKeyword', text: 'GTD'})).toBe('p. 3 + keyword "GTD"');
+    expect(describeChange({...base, kind: 'renameKeyword', from: 'gtd', to: 'GTD'})).toBe('p. 3 keyword "gtd" → "GTD"');
+    expect(describeChange({...base, kind: 'removeKeyword', text: 'old'})).toBe('p. 3 − keyword "old"');
+  });
+  test('fingerprints compare content, not the file date (§7.5)', () => {
+    const f = {path: 'a.note', mtimeMs: 1, size: 2, pageCount: 3, pages: {0: {elements: 4, keywords: ['a']}, 2: {elements: 1, keywords: []}}};
     expect(sameFingerprint(f, {...f})).toBe(true);
-    // A save may rewrite the file without changing its content: date and size don't count.
     expect(sameFingerprint(f, {...f, mtimeMs: 2, size: 9})).toBe(true);
     expect(sameFingerprint(f, {...f, pageCount: 4})).toBe(false);
-    expect(sameFingerprint(f, {...f, pageElements: {0: 5, 2: 1}})).toBe(false);
     expect(sameFingerprint(f, {...f, path: 'b.note'})).toBe(false);
-  });
-  test('fingerprintChange says what changed', () => {
-    const f = {path: 'a.note', mtimeMs: 1, size: 2, pageCount: 3, pageElements: {1: 4}};
-    expect(fingerprintChange({...f}, f)).toBeNull();
-    expect(fingerprintChange(f, {...f, pageElements: {1: 5}})).toBe('page 2 has 5 elements now, 4 before');
+    expect(fingerprintChange(f, {...f, pages: {0: {elements: 5, keywords: ['a']}}})).toBe('page 1 has 5 elements now, 4 before');
+    expect(fingerprintChange(f, {...f, pages: {0: {elements: 4, keywords: ['a', 'b']}}})).toBe('the keywords on page 1 changed');
     expect(fingerprintChange(f, {...f, pageCount: 4})).toMatch(/4 pages now, 3 before/);
+    // `now` holds only the pages about to be applied
+    expect(fingerprintChange(f, {...f, pages: {2: {elements: 1, keywords: []}}})).toBeNull();
   });
-  test('plannedPages', () => {
-    const c = (page: number) => ({id: page, kind: 'addRect' as const, page, rect: {x: 1, y: 1, w: 1, h: 1}, checked: true});
-    expect(plannedPages([c(2), c(0), c(2)])).toEqual([0, 2]);
+  test('plannedPages, per note', () => {
+    const c = (note: string, page: number) => ({id: page, note, kind: 'addRect' as const, page, rect: {x: 1, y: 1, w: 1, h: 1}, checked: true});
+    expect([...plannedPages([c('/b', 2), c('/a', 0), c('/b', 2), c('/b', 1)]).entries()]).toEqual([['/a', [0]], ['/b', [1, 2]]]);
+  });
+  test('inverseOf: add ↔ remove, rename back, rectangles none', () => {
+    const base = {id: 1, note: '/n/A.note', page: 0, checked: false};
+    expect(inverseOf({...base, kind: 'addKeyword', text: 'x'})).toMatchObject({kind: 'removeKeyword', text: 'x', checked: true});
+    expect(inverseOf({...base, kind: 'removeKeyword', text: 'x'})).toMatchObject({kind: 'addKeyword', text: 'x'});
+    expect(inverseOf({...base, kind: 'renameKeyword', from: 'a', to: 'b'})).toMatchObject({kind: 'renameKeyword', from: 'b', to: 'a'});
+    expect(inverseOf({...base, kind: 'addRect', rect: {x: 1, y: 1, w: 1, h: 1}})).toBeNull();
   });
 });
 
 describe('scope: exactly what the script declared', () => {
   const NOTE = '/storage/emulated/0/Note/Work/A.note';
-  const rect = {id: 1, kind: 'addRect' as const, page: 0, rect: {x: 1, y: 1, w: 1, h: 1}, checked: true};
+  const rect = {id: 1, note: '/storage/emulated/0/Note/Work/A.note', kind: 'addRect' as const, page: 0, rect: {x: 1, y: 1, w: 1, h: 1}, checked: true};
   test('no rights lines: read the current note only', () => {
     const rs = resolveScope(defaultRights(), NOTE, 8);
     expect(readProblem(rs, NOTE, 0)).toBeNull();
     expect(readProblem(rs, '/storage/emulated/0/Note/Work/B.note', 0)).toMatch(/may not read/);
     expect(readProblem(rs, NOTE, 8)).toMatch(/page 9 doesn't exist: pages are 1 to 8/);
-    expect(changeProblem(rs, NOTE, rect)).toMatch(/may not add rectangles \(add \/\/ @change rect/);
+    expect(changeProblem(rs, NOTE, rect)).toMatch(/may not add content elements \(add \/\/ @change elements/);
   });
-  test('@change rect: add rectangles to the current note only', () => {
+  test('@change elements: add content elements to the current note only', () => {
     const r = defaultRights();
-    r.change.push({kinds: ['rect'], places: [{kind: 'current'}]});
+    r.change.push({kinds: ['elements'], places: [{kind: 'current'}]});
     const rs = resolveScope(r, NOTE, 8);
     expect(changeProblem(rs, NOTE, rect)).toBeNull();
-    expect(changeProblem(rs, '/storage/emulated/0/Note/Work/B.note', rect)).toMatch(/may not add rectangles in Note\/Work\/B.note/);
+    expect(changeProblem(rs, '/storage/emulated/0/Note/Work/B.note', rect)).toMatch(/may not add content elements in Note\/Work\/B.note/);
+    const anywhere = defaultRights();
+    anywhere.change.push({kinds: ['elements'], places: [{kind: 'all'}]});
+    expect(changeProblem(resolveScope(anywhere, NOTE, 8), '/storage/emulated/0/Note/Work/B.note', rect)).toMatch(/only be added to the current note/);
   });
 });
 
@@ -105,18 +118,20 @@ test('sha256', () => {
 
 describe('settings', () => {
   test('defaults when missing or empty', () => {
-    expect(parseSettings(null)).toEqual({settings: {traceSnCalls: false}, extra: {}, problem: null});
+    expect(parseSettings(null)).toEqual({settings: {traceSnCalls: false, budgetMinutes: 5}, extra: {}, problem: null});
     expect(parseSettings('  ').problem).toBeNull();
   });
   test('reads the switch and keeps unknown keys', () => {
     const p = parseSettings('{"traceSnCalls": true, "later": 5}');
-    expect(p).toEqual({settings: {traceSnCalls: true}, extra: {later: 5}, problem: null});
-    expect(JSON.parse(serializeSettings({traceSnCalls: false}, p.extra))).toEqual({later: 5, traceSnCalls: false});
+    expect(p).toEqual({settings: {traceSnCalls: true, budgetMinutes: 5}, extra: {later: 5}, problem: null});
+    expect(JSON.parse(serializeSettings({traceSnCalls: false, budgetMinutes: 12}, p.extra))).toEqual({later: 5, traceSnCalls: false, budgetMinutes: 12});
+    expect(parseSettings('{"budgetMinutes": 12}').settings.budgetMinutes).toBe(12);
   });
   test('says what is wrong and falls back to defaults', () => {
     expect(parseSettings('{oops').problem).toMatch(/can't be read/);
     expect(parseSettings('[1]').problem).toMatch(/not a JSON object/);
     expect(parseSettings('{"traceSnCalls": "yes"}')).toMatchObject({settings: {traceSnCalls: false}, problem: 'traceSnCalls must be true or false'});
+    expect(parseSettings('{"budgetMinutes": 0}')).toMatchObject({settings: {budgetMinutes: 5}, problem: 'budgetMinutes must be a whole number from 1 to 30'});
   });
 });
 

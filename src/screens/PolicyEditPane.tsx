@@ -1,7 +1,8 @@
 /**
  * Edits one right of the runner policy (design-runner-policy.md §6, technical-design-0.2.md §10):
- * where scripts may read, change rectangles, change keywords or delete keywords. Places are the
- * current note, all notes, or folders below Note/ (with their subfolders), picked in a small paged
+ * where scripts may read, add content elements, change keywords or delete keywords. Places are the
+ * current note, all notes, or folders (with their subfolders) in the Supernote's standard folders
+ * (Note, Document, INBOX, EXPORT, SCREENSHOT, MyStyle), picked in a small paged
  * folder browser. Save writes the policy; allowing a delete that wasn't allowed before asks first.
  */
 import React, {useCallback, useEffect, useState} from 'react';
@@ -17,11 +18,11 @@ import {listNoteFolders} from '../supernote/superRunnerFile';
 import {errorMessage} from '../utils/errorMessage';
 import {requestEinkRefresh} from '../utils/screenRefresh';
 
-export type PolicySlot = 'read' | 'change:rect' | 'change:keywords' | 'delete:keywords';
+export type PolicySlot = 'read' | 'change:elements' | 'change:keywords' | 'delete:keywords';
 
 export const SLOT_TITLE: Record<PolicySlot, string> = {
   read: 'Scripts may read',
-  'change:rect': 'Scripts may add rectangles in',
+  'change:elements': 'Scripts may add content elements (shapes, handwriting, text boxes, pictures) in',
   'change:keywords': 'Scripts may change keywords in',
   'delete:keywords': 'Scripts may delete keywords in',
 };
@@ -31,7 +32,7 @@ export function slotPlaces(slot: PolicySlot): Place[] {
   const p = getPolicy();
   if (slot === 'read') {return p.read;}
   const per = policyPlaces(p);
-  if (slot === 'change:rect') {return per.change.rect;}
+  if (slot === 'change:elements') {return per.change.elements;}
   if (slot === 'change:keywords') {return per.change.keywords;}
   return per.delete.keywords;
 }
@@ -42,7 +43,7 @@ function withSlot(slot: PolicySlot, places: Place[]) {
   const read = slot === 'read' ? places : p.read;
   const change = {...per.change};
   const del = {...per.delete};
-  if (slot === 'change:rect') {change.rect = places;}
+  if (slot === 'change:elements') {change.elements = places;}
   if (slot === 'change:keywords') {change.keywords = places;}
   if (slot === 'delete:keywords') {del.keywords = places;}
   return policyFromPlaces(read, change, del, p.output.some(o => o.kind === 'all'));
@@ -161,10 +162,11 @@ function Toggle({label, on, onPress}: {label: string; on: boolean; onPress: () =
   );
 }
 
-/** Browses folders below Note/, one level at a time; "Use" picks the folder shown. */
+/** Browses the standard folders and their subfolders, one level at a time; "Use" picks the folder shown. */
 function FolderPicker({onPick, onCancel}: {onPick: (path: string) => void; onCancel: () => void}): React.JSX.Element {
   const {textColor, borderColor} = useThemeColors();
-  const [path, setPath] = useState('Note');
+  /** "" = the Supernote's standard folders. */
+  const [path, setPath] = useState('');
   const [names, setNames] = useState<string[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -175,7 +177,7 @@ function FolderPicker({onPick, onCancel}: {onPick: (path: string) => void; onCan
       setNames(await listNoteFolders(p));
     } catch (e) {
       setNames([]);
-      setProblem(`Can't list ${p}: ${errorMessage(e)}`);
+      setProblem(`Can't list ${p || 'the folders'}: ${errorMessage(e)}`);
     }
     requestEinkRefresh();
   }, []);
@@ -184,7 +186,7 @@ function FolderPicker({onPick, onCancel}: {onPick: (path: string) => void; onCan
     void load(path);
   }, [load, path]);
 
-  const up = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : null;
+  const up = path === '' ? null : path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
 
   return (
     <View style={styles.root}>
@@ -192,15 +194,15 @@ function FolderPicker({onPick, onCancel}: {onPick: (path: string) => void; onCan
       <Text style={styles.caption}>Tap a folder to open it; Use takes the folder shown, with its subfolders.</Text>
       <View style={styles.list}>
         <PagedSection<string>
-          header={path}
-          headerAccessory={up ? <PillButton label="Up" onPress={() => setPath(up)} textColor={textColor} borderColor={borderColor} /> : undefined}
+          header={path || 'Supernote'}
+          headerAccessory={up !== null ? <PillButton label="Up" onPress={() => setPath(up)} textColor={textColor} borderColor={borderColor} /> : undefined}
           rows={names ?? []}
           rowHeight={() => ROW}
           resetKey={path}
           heightKey="policy:picker"
           emptyHint={names === null ? 'Loading…' : 'No subfolders.'}
           renderRow={n => (
-            <Pressable onPress={() => setPath(`${path}/${n}`)} style={[styles.row, {borderColor}]}>
+            <Pressable onPress={() => setPath(path ? `${path}/${n}` : n)} style={[styles.row, {borderColor}]}>
               <Text style={styles.rowText} numberOfLines={1}>{n}</Text>
               <Text style={styles.chevron}>›</Text>
             </Pressable>
@@ -212,7 +214,7 @@ function FolderPicker({onPick, onCancel}: {onPick: (path: string) => void; onCan
       {problem ? <StatusLine text={problem} strong /> : null}
       <View style={[styles.footer, styles.footerLine, {borderColor}]}>
         <PillButton label="Cancel" onPress={onCancel} size="large" textColor={textColor} borderColor={borderColor} />
-        <PillButton label={`Use ${path}`} onPress={() => onPick(path)} primary size="large" textColor={textColor} borderColor={borderColor} />
+        <PillButton label={path ? `Use ${path}` : 'Choose a folder'} onPress={() => onPick(path)} disabled={!path} primary size="large" textColor={textColor} borderColor={borderColor} />
       </View>
     </View>
   );

@@ -1,0 +1,60 @@
+# Scripts and runs
+
+## The Scripts tab
+
+The left side lists the scripts in `EXPORT/SuperRunner/Scripts/`. Tap **Reload** after copying new ones.
+The right side shows the chosen script: the note it will run on, what it may do, and its code.
+
+- A script runs on the note that is open when you tap **Run** (the current note). Scripts that may read
+  folders can also read every note in them.
+- "● error" means the script can't start (a mistake in its code or header, or a library SuperRunner
+  doesn't have); the reason is shown.
+- "● too much" means it needs more than [Settings](settings.md#what-scripts-may-do) allow; the reason is
+  shown, and **Settings** takes you there. It doesn't run until you allow it.
+
+## Last run
+
+While a script runs, the head shows its time and what it has read: "Running… 0:42 · page 37 of 300 read",
+or "note 120 of 626 read" when it reads a folder. **Cancel** stops it. A script stops by itself after
+5 minutes of its own time, or what you set in [Time limit](settings.md#time-limit).
+
+After the run, Last run has three tabs:
+
+- **Changes**: what the script proposes. Nothing has changed yet.
+- **Results**: what the script found, one row per finding. **Go to p. N** opens the note at that page.
+- **Log**: everything the run did, also saved in `EXPORT/SuperRunner/Logs/`.
+
+## Reviewing and applying
+
+- Changes are grouped by note. Each change, and each note, has a checkbox: uncheck what you don't want.
+  Tap a row to see its details on the right: the note, the page, before and after, and why the script
+  proposes it.
+- **Apply N changes** writes the checked changes. **Discard** drops them.
+- If the plan removes keywords, Apply lists them once more: **Remove and apply** or **Cancel**.
+- After Apply, each change shows ✓ applied, – skipped, ✗ failed or · not applied. **Go to p. N** opens
+  the first changed page.
+
+Apply refuses, and changes nothing, when:
+
+- the script adds content elements and another note is open: open the note the script ran on;
+- a note changed since the run on a page the plan would change (new strokes, other keywords): run the
+  script again;
+- the [settings](settings.md#what-scripts-may-do) no longer allow the change.
+
+## Undo
+
+Before SuperRunner changes keywords, it writes an undo journal to `EXPORT/SuperRunner/Undo/`. After Apply,
+**Undo** proposes the opposite changes - removed keywords back, added ones removed, renames reversed - as a
+new plan that you review and apply like any other. SuperRunner makes no copies of your notes.
+
+## Files a script writes
+
+A script can write text files (`.txt`, `.md`, `.csv`, `.json`) for you, for example a list of all text
+boxes. They go to `EXPORT/SuperRunner/Outputs/<script name>/` and are written only when the script ends
+without an error. Last run says which files were written.
+
+## When something goes wrong
+
+- The message names the line of the script, for example "Error on line 4: …".
+- The **Log** tab and the log file show every step. For more detail, switch on
+  [Trace every sn call](settings.md#run-log).

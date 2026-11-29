@@ -1,0 +1,29 @@
+# Settings
+
+## What scripts may do
+
+This is the limit for every script. A script declares in its first lines what it needs; it runs only if
+all of that fits in here, and then gets only what it declared.
+
+- **Read**: which notes scripts may read.
+- **Add content elements**: where scripts may add shapes, handwriting, text boxes or pictures.
+- **Change keywords** and **Delete keywords**: where scripts may change or remove keywords.
+- **Write files**: always the script's own folder in `EXPORT/SuperRunner/Outputs/`; with the switch on,
+  also other folders there that a script names.
+
+For each, **Edit** lets you choose **The current note** (the note open when you tap Run), **All notes**,
+or folders. Folders can be in Note, Document, INBOX, EXPORT, SCREENSHOT or MyStyle; a folder includes its
+subfolders. Allowing deletes asks once more before saving.
+
+The defaults: read the current note and add content elements to it, nothing else.
+
+## Run log
+
+**Trace every sn call in the run log** writes each step of a script into its log: what it asked for,
+what came back, and how long it took. Useful to see what a script does; leave it off otherwise.
+
+## Time limit
+
+A script stops after 5 minutes of its own time; **−** and **+** set 1 to 30 minutes. Time SuperRunner spends
+reading notes for it doesn't count, so long notes and big folders are fine; loops and waiting do.
+**Cancel** stops a script any time.
