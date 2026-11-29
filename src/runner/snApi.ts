@@ -123,15 +123,22 @@ export function buildSn(ctx: SnContext) {
 
   /** Runs an async sn call that reads from the host: clock stopped, traced with its time. */
   const read = async <T>(call: string, fn: () => Promise<T>, describe: (r: T) => string): Promise<T> => {
-    const line = callerLine();
+    // Taken before the first await: afterwards the stack no longer shows the script's line.
+    const at = new Error();
+    const line = ctx.trace ? scriptLineOf(at) : null;
     const started = Date.now();
     try {
       const r = await clock.hostCall(fn);
       trace(line, call, `→ ${describe(r)}`, Date.now() - started);
       return r;
     } catch (e) {
-      trace(line, call, `✗ ${(e as Error).message}`, Date.now() - started);
-      throw e instanceof ProtectedNoteError ? new ScriptCallError(e.message) : e;
+      const message = e instanceof Error ? e.message : String(e);
+      trace(line, call, `✗ ${message}`, Date.now() - started);
+      // The device's own errors are named after the call that met them, with the script line.
+      const out = e instanceof ScriptCallError ? e : new ScriptCallError(e instanceof ProtectedNoteError ? message : `${call.slice(0, call.indexOf('('))}: ${message}`);
+      const scriptLine = line ?? scriptLineOf(at) ?? (libraryFrameOf(at) ? ctx.libraryCaller?.line ?? null : null);
+      if (scriptLine !== null && (out as {scriptLine?: number}).scriptLine === undefined) {(out as {scriptLine?: number}).scriptLine = scriptLine;}
+      throw out;
     }
   };
 

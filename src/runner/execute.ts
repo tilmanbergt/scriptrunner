@@ -230,7 +230,7 @@ function runUnit(unit: Unit, sn: unknown, options: ExecuteOptions): RunHandle {
       }
       const message = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
       const library = libraryFrameOf(e) ?? undefined;
-      return {ok: false, failure: {kind: 'runtime', message, line: scriptLineOf(e), ...(library ? {library} : {})}, ms: ms()};
+      return {ok: false, failure: {kind: 'runtime', message, line: scriptLineOf(e) ?? (e as {scriptLine?: number} | null)?.scriptLine ?? null, ...(library ? {library} : {})}, ms: ms()};
     } finally {
       if (watch) {clearInterval(watch);}
       // Late callbacks of a finished script stop at their next tick; a library lives until the run ends.

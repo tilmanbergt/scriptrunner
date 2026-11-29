@@ -140,6 +140,12 @@ describe('M reading across notes', () => {
     expect(device.writes.filter(w => w.includes('Review.note'))).toEqual([]);
   });
 
+  test('M9 a device error in a read names the script line and the call', async () => {
+    device.failKeywordRead = PLAN;
+    await run('m9.js', '// @read folder:Note/Work\nconst notes = await sn.notes({ folder: "Note/Work", recursive: false });\nsn.log(notes.length);\nfor (const n of notes) await n.keywords();');
+    expect(getRunState()!.message).toBe('Error on line 4: ScriptCallError: Plan.note.keywords: Error: reading keywords failed');
+  });
+
   test('M6 progress counts the notes read', async () => {
     await run('m6.js', [
       '// @read folder:Note/Work',

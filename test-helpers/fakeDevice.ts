@@ -71,6 +71,8 @@ export const device = {
   keywordReads: 0,
   /** insertKeyWord with this text fails. */
   failKeywordInsert: null as string | null,
+  /** getKeyWords of this note path fails with a plain device error. */
+  failKeywordRead: null as string | null,
   /** listNotes calls. */
   listings: 0,
   /** Extra empty folders, as full paths ending in "/". */
@@ -101,6 +103,7 @@ export const device = {
     this.listings = 0;
     this.keywordReads = 0;
     this.failKeywordInsert = null;
+    this.failKeywordRead = null;
     this.undo = new Map();
     this.failUndo = false;
   },
@@ -261,6 +264,7 @@ export const fakeFileAPI = guardEncrypted({
     if (denied) {return err(denied);}
     const n = device.notes.get(path);
     if (!n) {return err('File does not exist.');}
+    if (device.failKeywordRead === path) {return err('Error: reading keywords failed');}
     device.keywordReads++;
     const index = new Map<number, number>();
     const out = n.keywords.map(k => {
