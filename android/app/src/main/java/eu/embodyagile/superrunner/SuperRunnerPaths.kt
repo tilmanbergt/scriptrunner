@@ -20,6 +20,36 @@ class SuperRunnerPaths(root: File) {
         const val MAX_SCRIPT_BYTES = 256L * 1024
         const val MAX_LOG_BYTES = 1_000_000L
         const val MAX_SETTINGS_BYTES = 64L * 1024
+        const val MAX_POLICY_BYTES = 16L * 1024
+        val PLUGIN_ID = Regex("^[a-z0-9]{8,32}$")
+
+        /**
+         * The runner policy's file in the plugin host's private folder (technical-design-0.2.md D7):
+         * <filesDir>/plugin-data/<pluginID>/runner-policy.json, outside the plugin's bundle folder
+         * (files/plugins/<pluginID>), which a plugin update may replace.
+         */
+        /**
+         * A folder below `Note/` from a storage-relative path ("Note/Work"), canonical, or
+         * SecurityException: no `..`, no absolute path, no symlink out of Note/.
+         */
+        fun noteFolder(storage: File, relative: String): File {
+            val segments = relative.split('/')
+            if (segments.isEmpty() || segments[0] != "Note" || segments.any { it.isEmpty() || it == "." || it == ".." }) {
+                throw SecurityException("not a folder below Note/: $relative")
+            }
+            val notes = File(storage.canonicalFile, "Note").canonicalFile
+            val dir = File(storage.canonicalFile, relative).canonicalFile
+            if (dir != notes && !dir.path.startsWith(notes.path + File.separator)) throw SecurityException("outside Note/: $relative")
+            return dir
+        }
+
+        fun policyFile(filesDir: File, pluginId: String): File {
+            if (!PLUGIN_ID.matches(pluginId)) throw SecurityException("not a plugin ID: $pluginId")
+            val dir = File(filesDir.canonicalFile, "plugin-data/$pluginId")
+            val file = File(dir, "runner-policy.json").canonicalFile
+            if (file.parentFile != dir.canonicalFile) throw SecurityException("policy file outside its folder")
+            return file
+        }
     }
 
     /** Scripts/<name>, or SecurityException. */

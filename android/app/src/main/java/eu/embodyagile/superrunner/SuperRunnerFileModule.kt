@@ -13,7 +13,8 @@ import java.io.FileOutputStream
  * SuperRunner's only native file access (docs/dev/history/technical-design-mvp.md §3.5, layer L3).
  *
  * Root-locked: it takes file names, never paths, and only touches Scripts/, Logs/ and
- * settings.json below EXPORT/SuperRunner (SuperRunnerPaths). It holds no delete and no general write. The one call that
+ * settings.json below EXPORT/SuperRunner (SuperRunnerPaths), plus the runner policy in the plugin host's
+ * private folder (plugin-data/<pluginID>/runner-policy.json). It holds no delete and no general write. The one call that
  * takes a path, statNote, only reads a .note file's size and date.
  *
  * The host checks the plugin's FILE:READ/WRITE grants for this code too (S0 §10); the JS side
@@ -24,7 +25,8 @@ class SuperRunnerFileModule(reactContext: ReactApplicationContext) : ReactContex
     companion object {
         private const val NAME = "SuperRunnerFile"
         private const val TAG = "SuperRunnerFile"
-        val ROOT = File("/storage/emulated/0/EXPORT/SuperRunner")
+        val STORAGE = File("/storage/emulated/0")
+        val ROOT = File(STORAGE, "EXPORT/SuperRunner")
     }
 
     private val paths by lazy { SuperRunnerPaths(ROOT) }
@@ -122,6 +124,63 @@ class SuperRunnerFileModule(reactContext: ReactApplicationContext) : ReactContex
         } catch (e: Throwable) {
             Log.e(TAG, "writeSettings failed", e)
             promise.reject("E_SETTINGS", e.message ?: e.toString(), e)
+        }
+    }
+
+    /** Names of the subfolders of a folder below Note/ (read only; for choosing folders in Settings). */
+    @ReactMethod
+    fun listFolders(relative: String, promise: Promise) {
+        try {
+            val dir = SuperRunnerPaths.noteFolder(STORAGE, relative)
+            val names = Arguments.createArray()
+            (dir.listFiles() ?: emptyArray())
+                .filter { it.isDirectory && !it.name.startsWith(".") }
+                .map { it.name }
+                .sortedWith(String.CASE_INSENSITIVE_ORDER)
+                .take(2000)
+                .forEach { names.pushString(it) }
+            promise.resolve(names)
+        } catch (e: Throwable) {
+            Log.e(TAG, "listFolders failed: $relative", e)
+            promise.reject("E_FOLDERS", e.message ?: e.toString(), e)
+        }
+    }
+
+    /** The runner policy's text, or null when there is none yet (technical-design-0.2.md D7). */
+    @ReactMethod
+    fun readPolicy(pluginId: String, promise: Promise) {
+        try {
+            val file = SuperRunnerPaths.policyFile(reactApplicationContext.filesDir, pluginId)
+            if (!file.isFile) {
+                promise.resolve(null)
+                return
+            }
+            if (file.length() > SuperRunnerPaths.MAX_POLICY_BYTES) throw IllegalStateException("runner-policy.json is larger than 16 KB")
+            promise.resolve(file.readText(Charsets.UTF_8))
+        } catch (e: Throwable) {
+            Log.e(TAG, "readPolicy failed", e)
+            promise.reject("E_POLICY", e.message ?: e.toString(), e)
+        }
+    }
+
+    /** Replaces the runner policy, atomically (a temporary file, then a rename). */
+    @ReactMethod
+    fun writePolicy(pluginId: String, text: String, promise: Promise) {
+        try {
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            if (bytes.size > SuperRunnerPaths.MAX_POLICY_BYTES) throw IllegalStateException("the policy would be larger than 16 KB")
+            val file = SuperRunnerPaths.policyFile(reactApplicationContext.filesDir, pluginId)
+            file.parentFile?.mkdirs()
+            val tmp = File(file.parentFile, "runner-policy.json.tmp")
+            FileOutputStream(tmp, false).use { it.write(bytes) }
+            if (!tmp.renameTo(file)) {
+                file.delete()
+                if (!tmp.renameTo(file)) throw IllegalStateException("couldn't replace runner-policy.json")
+            }
+            promise.resolve(true)
+        } catch (e: Throwable) {
+            Log.e(TAG, "writePolicy failed", e)
+            promise.reject("E_POLICY", e.message ?: e.toString(), e)
         }
     }
 

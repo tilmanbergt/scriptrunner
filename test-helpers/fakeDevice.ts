@@ -50,6 +50,11 @@ export const device = {
   jumps: [] as number[],
   /** EXPORT/SuperRunner/settings.json; null when the file doesn't exist. */
   settingsText: null as string | null,
+  /** The plugin host's private runner-policy.json; null when it doesn't exist. */
+  policyText: null as string | null,
+  policyWrites: 0,
+  /** Extra empty folders, as full paths ending in "/". */
+  folders: [] as string[],
 
   reset(): void {
     this.granted = {[READ]: 1, [WRITE]: 1};
@@ -68,6 +73,9 @@ export const device = {
     this.recycled = [];
     this.jumps = [];
     this.settingsText = null;
+    this.policyText = null;
+    this.policyWrites = 0;
+    this.folders = [];
   },
 
   /** A note with `pages` pages; each page gets `textboxes[i]` text boxes and `strokes[i]` strokes. */
@@ -230,6 +238,29 @@ export const fakeSuperRunnerFile = {
     if (needs(WRITE)) {throw new Error('no WRITE permission');}
     device.settingsText = text;
     device.writes.push('settings');
+    return true;
+  },
+  listFolders: async (relative: string) => {
+    if (needs(READ)) {throw new Error('no READ permission');}
+    if (!/^Note(\/[^/.][^/]*)*$/.test(relative)) {throw new Error(`not a folder below Note/: ${relative}`);}
+    const prefix = `/storage/emulated/0/${relative}/`;
+    const names = new Set<string>();
+    for (const path of [...device.notes.keys(), ...device.folders]) {
+      if (path.startsWith(prefix)) {
+        const rest = path.slice(prefix.length);
+        if (rest.includes('/')) {names.add(rest.split('/')[0]);}
+      }
+    }
+    return [...names].sort((a, b) => a.localeCompare(b));
+  },
+  readPolicy: async (pluginId: string) => {
+    if (!/^[a-z0-9]{8,32}$/.test(pluginId)) {throw new Error('not a plugin ID');}
+    return device.policyText;
+  },
+  writePolicy: async (pluginId: string, text: string) => {
+    if (!/^[a-z0-9]{8,32}$/.test(pluginId)) {throw new Error('not a plugin ID');}
+    device.policyText = text;
+    device.policyWrites++;
     return true;
   },
   statNote: async (path: string) => {

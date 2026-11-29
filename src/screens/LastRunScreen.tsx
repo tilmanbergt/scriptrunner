@@ -38,6 +38,7 @@ interface Props {
   onDone: () => void;
   /** After "Go to p. N": close the panel so the note shows. */
   onShowNote: () => void;
+  onOpenSettings: () => void;
 }
 
 const SCREEN_FLUSH_MS = 500;
@@ -97,7 +98,7 @@ function rectText(c: Change): string {
 function runningText(run: RunState): string {
   const p = run.progress;
   const parts = [`Running… ${formatDuration(run.clock?.scriptMs() ?? 0)}`];
-  if (p.lastPage !== null && run.scope) {parts.push(`page ${p.lastPage + 1} of ${run.scope.pageCount} read`);}
+  if (p.lastPage !== null && run.scope) {parts.push(`page ${p.lastPage} of ${run.scope.pageCount} read`);}
   if (p.pagesRead > 1) {parts.push(`${p.pagesRead} pages so far`);}
   if (run.traced) {parts.push('tracing');}
   return parts.join(' · ');
@@ -127,7 +128,7 @@ function Details({change, total, result}: {change: Change; total: number; result
   );
 }
 
-export default function LastRunScreen({onRunAgain, onDone, onShowNote}: Props): React.JSX.Element {
+export default function LastRunScreen({onRunAgain, onDone, onShowNote, onOpenSettings}: Props): React.JSX.Element {
   const {textColor, borderColor} = useThemeColors();
   const run = useThrottledRun();
   const [tab, setTab] = useState<'log' | 'changes'>('log');
@@ -180,8 +181,20 @@ export default function LastRunScreen({onRunAgain, onDone, onShowNote}: Props): 
         <Text style={[styles.badge, run.status === 'failed' || run.status === 'refused' ? styles.badgeFilled : null]}>{statusText}</Text>
       </View>
 
-      {run.message ? <StatusLine text={run.message} strong /> : null}
-      {run.applyMessage ? <StatusLine text={run.applyMessage} strong /> : null}
+      {run.message ? (
+        <StatusLine
+          text={run.message}
+          strong
+          action={run.refusal === 'policy' ? {label: 'Settings', onPress: onOpenSettings} : undefined}
+        />
+      ) : null}
+      {run.applyMessage ? (
+        <StatusLine
+          text={run.applyMessage}
+          strong
+          action={/settings changed since/.test(run.applyMessage) ? {label: 'Settings', onPress: onOpenSettings} : undefined}
+        />
+      ) : null}
 
       <CountTabs<'log' | 'changes'>
         tabs={[

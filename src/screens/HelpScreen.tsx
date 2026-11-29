@@ -18,11 +18,19 @@ const SECTIONS: Array<{title: string; lines: string[]}> = [
   {
     title: 'What a script can use',
     lines: [
-      'sn.note() → { name, page, pageCount } (pages count from 0).',
+      'sn.note() → { name, page, pageCount }. Pages count from 1, as on the device.',
       'await sn.elements(page, { type: "textbox" }) → [{ kind, num, layer, rect, text }]. Types: stroke, title, picture, textbox, link, geometry, star.',
       'sn.log(...) writes to the run log.',
-      'sn.plan.addRect(page, { x, y, w, h }) proposes a rectangle, in page pixels (1404 × 1872 on the A5 X).',
+      'sn.plan.addRect(page, { x, y, w, h }) proposes a rectangle, in page pixels (1404 × 1872 on the A5 X). Needs // @change rect in the header.',
       'async/await works; async methods and "for await" don\'t.',
+    ],
+  },
+  {
+    title: 'What a script may do',
+    lines: [
+      'A script declares what it needs in its header: // @read current, folder:Note/Work · // @change rect · // @change keywords in folder:Note/Work · // @delete keywords in … · // @output folder:<name>. Without these lines it may only read the current note.',
+      'Settings → What scripts may do sets the limit for every script. A script that declares more doesn\'t run; the Scripts tab says what is too much. Each script gets only what it declares.',
+      'Folders include their subfolders. "The current note" is the note open when you tap Run.',
     ],
   },
   {

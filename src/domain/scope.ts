@@ -1,65 +1,51 @@
 /**
- * What a run may read and change (layer L2, docs/dev/history/technical-design-mvp.md §3.4). The
- * MVP has one fixed scope; script-declared rights (§8) will only add a parser that produces a
- * different `Scope`. Pure: no I/O.
+ * What a run may read and change (layer L2, technical-design-0.2.md §4): exactly what the script
+ * declared, with `current` fixed to the note open at Run. Checked by every `sn` read, by the plan
+ * recorder and again at Apply. Paths here are full device paths; rights compare them
+ * storage-relative. Pages are SDK pages (0-based); messages count from 1, as scripts do. Pure.
  */
 import {Change} from './plan';
+import {impliedReads, placeCoversNote, Rights, storageRelative} from './rights';
 
-export type Access = 'boundNote' | 'none';
-
-export interface Scope {
-  read: Access;
-  add: Access;
-  modify: Access;
-  delete: Access;
-  output: 'none';
-}
-
-/** Read the note the run started on, add elements to it; nothing else. */
-export const MVP_SCOPE: Scope = Object.freeze({
-  read: 'boundNote',
-  add: 'boundNote',
-  modify: 'none',
-  delete: 'none',
-  output: 'none',
-});
-
-/** A scope with its placeholders filled in: fixed paths, nothing left to resolve later. */
+/** The declared rights with their placeholders filled in: nothing left to resolve later. */
 export interface ResolvedScope {
-  readonly scope: Scope;
+  readonly rights: Rights;
+  /** Full path of the bound note (`current`). */
   readonly note: string;
+  /** Page count of the bound note. */
   readonly pageCount: number;
 }
 
-export function resolveScope(scope: Scope, boundNote: string, pageCount: number): ResolvedScope {
-  return Object.freeze({scope, note: boundNote, pageCount});
+export function resolveScope(rights: Rights, boundNote: string, pageCount: number): ResolvedScope {
+  return Object.freeze({rights, note: boundNote, pageCount});
 }
 
-/** Why reading `page` of `path` is outside the scope, or null when it is allowed. */
-export function readProblem(rs: ResolvedScope, path: string, page: number): string | null {
-  if (rs.scope.read === 'none') {return 'this script may not read notes';}
-  if (path !== rs.note) {return `reads ${path}, which this script may not read`;}
-  if (!Number.isInteger(page) || page < 0 || page >= rs.pageCount) {
-    return `page ${page} doesn't exist: pages are 0 to ${rs.pageCount - 1}`;
+function covered(places: Rights['read'], rs: ResolvedScope, path: string): boolean {
+  const rel = storageRelative(path);
+  const bound = storageRelative(rs.note);
+  return places.some(p => placeCoversNote(p, rel, bound));
+}
+
+/** Why reading `page` (0-based) of the note at `path` is outside the scope, or null when it is allowed. */
+export function readProblem(rs: ResolvedScope, path: string, page: number, pageCount = rs.pageCount): string | null {
+  if (!covered(impliedReads(rs.rights), rs, path)) {return `reads ${storageRelative(path)}, which this script may not read (add it to its // @read line)`;}
+  if (!Number.isInteger(page) || page < 0 || page >= pageCount) {
+    return `page ${page + 1} doesn't exist: pages are 1 to ${pageCount}`;
   }
   return null;
 }
 
-/** Why `change` (to `path`) is outside the scope, or null when it is allowed. */
-export function changeProblem(rs: ResolvedScope, path: string, change: Change): string | null {
-  if (path !== rs.note) {return `changes ${path}, which this script may not change`;}
-  switch (change.kind) {
-    case 'addRect':
-      if (rs.scope.add === 'none') {return 'this script may not add elements';}
-      if (change.page < 0 || change.page >= rs.pageCount) {return `page ${change.page} doesn't exist`;}
-      return null;
-  }
-}
+const CHANGE_KIND: Record<Change['kind'], {right: 'change' | 'delete'; kind: string; words: string}> = {
+  addRect: {right: 'change', kind: 'rect', words: 'add rectangles'},
+};
 
-/** The scope in plain words, for the Scripts screen's detail panel. */
-export function describeScope(scope: Scope): {reads: string; proposes: string} {
-  return {
-    reads: scope.read === 'boundNote' ? 'this note' : 'nothing',
-    proposes: scope.add === 'boundNote' ? 'new shapes in this note' : 'nothing',
-  };
+/** Why `change` to the note at `path` is outside the scope, or null when it is allowed. */
+export function changeProblem(rs: ResolvedScope, path: string, change: Change): string | null {
+  const k = CHANGE_KIND[change.kind];
+  const entries = k.right === 'change' ? rs.rights.change : rs.rights.delete;
+  const places = entries.filter(e => (e.kinds as string[]).includes(k.kind)).flatMap(e => e.places);
+  if (places.length === 0) {return `this script may not ${k.words} (add // @${k.right} ${k.kind} to its header)`;}
+  if (!covered(places, rs, path)) {return `this script may not ${k.words} in ${storageRelative(path)}`;}
+  if (change.page < 0 || change.page >= rs.pageCount) {return `page ${change.page + 1} doesn't exist`;}
+  return null;
 }

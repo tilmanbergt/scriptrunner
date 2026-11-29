@@ -54,6 +54,10 @@ export function formatRunLogHeader(p: {
   scriptHash: string;
   note: string;
   fingerprint?: {mtimeMs: number; size: number; pageCount: number};
+  /** `sha256 9c2e…  read current · change rect current · …` (design-runner-policy.md §7). */
+  policy?: string;
+  /** What the script declared, in the same short form. */
+  declared?: string;
 }): string {
   const lines = [
     '# SuperRunner run log',
@@ -62,6 +66,8 @@ export function formatRunLogHeader(p: {
   if (p.fingerprint) {
     lines.push(`fingerprint: mtime ${p.fingerprint.mtimeMs} size ${p.fingerprint.size} pages ${p.fingerprint.pageCount}`);
   }
+  if (p.policy) {lines.push(`policy: ${p.policy}`);}
+  if (p.declared) {lines.push(`declared: ${p.declared}`);}
   return lines.join('\n');
 }
 

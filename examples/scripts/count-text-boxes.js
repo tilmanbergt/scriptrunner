@@ -3,7 +3,7 @@
 
 const { pageCount } = sn.note();
 let n = 0;
-for (let p = 0; p < pageCount; p++) {
+for (let p = 1; p <= pageCount; p++) {
   n += (await sn.elements(p, { type: 'textbox' })).length;
 }
 sn.log(`${n} text boxes in ${pageCount} pages`);

@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0] - in progress
+
+### Changed
+- **Scripts count pages from 1**, as the device shows them (`sn.note().page`, `sn.elements(page)`,
+  `sn.plan.addRect(page, …)`). Scripts written for 0.1 need `p = 1; p <= pageCount`.
+- A script declares what it needs in its header (`// @read`, `// @change`, `// @delete`, `// @output`).
+  Without these lines it may only read the current note; `sn.plan.addRect` needs `// @change rect`.
+
+### Added
+- Settings → **What scripts may do**: where scripts may read, add rectangles, change and delete
+  keywords, and whether they may write to other output folders. A script that declares more doesn't
+  run; the Scripts tab says what is too much and links to Settings. Folders are picked by browsing
+  `Note/`. Saved in the plugin's private folder; the defaults are what 0.1 allowed.
+- Every run log names the policy in effect and what the script declared.
+- `sn.version` (2).
+- Example `read-everything.js`, refused with the default settings.
+
 ## [0.1.0] - unreleased (device test pending)
 
 ### Added

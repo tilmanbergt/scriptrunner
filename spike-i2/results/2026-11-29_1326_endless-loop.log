@@ -1,0 +1,7 @@
+# SuperRunner run log
+script: endless-loop.js (sha256 42fb83fac2dd…)  note: Note/2 Areas/Supernote Plugins/Superrunner Test.note
+fingerprint: mtime 1795955054000 size 468945 pages 3
+13:26:08 start Superrunner Test.note · page 3 of 3
+13:26:08 spinning - tap Cancel, or wait 2 minutes
+13:28:08 error The script took too long and was stopped.
+13:28:08 end 120.0 s, no plan kept

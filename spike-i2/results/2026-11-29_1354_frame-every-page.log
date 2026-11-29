@@ -1,0 +1,11 @@
+# SuperRunner run log
+script: frame-every-page.js (sha256 d2a7e7630e61…)  note: Note/2 Areas/Supernote Plugins/Superrunner Test.note
+fingerprint: mtime 1795955771000 size 547178 pages 4
+13:54:58 start Superrunner Test.note · page 2 of 4
+13:54:58 plan 4 changes proposed
+13:54:58 end 0.1 s (script 0.1 s, reading 0.0 s)
+13:55:12 apply 3 of 4 (p. 3 skipped by you)
+13:55:13 apply ✓ p. 1 addRect 20,20 100×100
+13:55:13 apply ✓ p. 2 addRect 20,20 100×100
+13:55:13 apply ✓ p. 4 addRect 20,20 100×100
+13:55:13 apply applied 3, failed 0

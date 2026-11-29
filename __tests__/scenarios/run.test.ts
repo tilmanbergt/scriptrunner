@@ -7,6 +7,8 @@ import {device} from '../../test-helpers/fakeDevice';
 import {forgetPermissionGrants} from '../../src/supernote/pluginPermissions';
 import {applyCurrentPlan, discardPlan, getRunState, resetRunForTests, setAllChecked, startRun, toggleChange} from '../../src/runner/runController';
 import {loadSettings, resetSettingsForTests, updateSettings, getSettings} from '../../src/runner/settingsStore';
+import {getPolicy, getPolicyProblem, loadPolicy, resetPolicyForTests, savePolicy} from '../../src/runner/policyStore';
+import {defaultPolicy, serializePolicy} from '../../src/domain/policy';
 import {gateApply} from '../../src/runner/gates';
 import {getPhase, PhaseError, resetWriteLockForTests, setPhase, endApply} from '../../src/supernote/writeLock';
 import {createRectElement, insertPageElements} from '../../src/supernote/noteFileApi';
@@ -21,14 +23,15 @@ const COUNT = [
   '// @name Count text boxes',
   'const { pageCount } = sn.note();',
   'let n = 0;',
-  'for (let p = 0; p < pageCount; p++) n += (await sn.elements(p, { type: "textbox" })).length;',
+  'for (let p = 1; p <= pageCount; p++) n += (await sn.elements(p, { type: "textbox" })).length;',
   'sn.log(`${n} text boxes in ${pageCount} pages`);',
 ].join('\n');
 
 const FRAME = [
   '// @name Frame every page',
+  '// @change rect',
   'const { pageCount } = sn.note();',
-  'for (let p = 0; p < pageCount; p++) sn.plan.addRect(p, { x: 20, y: 20, w: 100, h: 100 });',
+  'for (let p = 1; p <= pageCount; p++) sn.plan.addRect(p, { x: 20, y: 20, w: 100, h: 100 });',
 ].join('\n');
 
 function lines(): string[] {
@@ -46,6 +49,7 @@ beforeEach(() => {
   resetRunForTests();
   resetWriteLockForTests();
   resetSettingsForTests();
+  resetPolicyForTests();
   device.addNote(NOTE, {pages: 3, textboxes: [2, 0, 3], strokes: [5, 1, 0]});
   device.addNote(OTHER, {pages: 1});
   device.open(NOTE, 1);
@@ -94,7 +98,7 @@ test('S4 + S17: a planning run writes nothing but its log', async () => {
   const s = getRunState()!;
   expect(s.status).toBe('done');
   expect(s.plan?.changes).toHaveLength(3);
-  expect(s.plan?.changes[0]).toMatchObject({page: 0, rect: {x: 20, y: 20, w: 100, h: 100}, line: 3, checked: true});
+  expect(s.plan?.changes[0]).toMatchObject({page: 0, rect: {x: 20, y: 20, w: 100, h: 100}, line: 4, checked: true});
   expect(noteSnapshot(NOTE)).toEqual(before);
   expect(device.writes.every(w => w.startsWith('log:'))).toBe(true);
   expect(getPhase()).toBe('review');
@@ -118,7 +122,7 @@ test('S10 a script error names line 4', async () => {
 });
 
 test('S11 a runaway script is stopped by the budget, no plan kept', async () => {
-  device.scripts.set('spin.js', 'sn.plan.addRect(0, { x: 1, y: 1, w: 1, h: 1 });\nwhile (true) {}');
+  device.scripts.set('spin.js', '// @change rect\nsn.plan.addRect(1, { x: 1, y: 1, w: 1, h: 1 });\nwhile (true) {}');
   await startRun('spin.js', {budgetMs: 300});
   const s = getRunState()!;
   expect(s.status).toBe('failed');
@@ -138,7 +142,7 @@ test('scripts read only the bound note and existing pages', async () => {
   device.scripts.set('page-out.js', 'await sn.elements(5);');
   await startRun('page-out.js');
   expect(getRunState()?.message).toMatch(/line 1: .*page 5 doesn't exist/);
-  device.scripts.set('type.js', 'await sn.elements(0, { type: "doodle" });');
+  device.scripts.set('type.js', 'await sn.elements(1, { type: "doodle" });');
   await startRun('type.js');
   expect(getRunState()?.message).toMatch(/unknown type doodle/);
 });
@@ -147,7 +151,7 @@ test('the sn object is frozen and has no write function', async () => {
   device.scripts.set('poke.js', 'try { sn.plan.write = 1; } catch (e) { sn.log("frozen"); }\nreturn Object.keys(sn).join(",") + "|" + Object.keys(sn.plan).join(",");');
   await startRun('poke.js');
   expect(lines()).toContain('log frozen');
-  expect(lines()).toContain('info result: "note,elements,log,plan|addRect"');
+  expect(lines()).toContain('info result: "version,note,elements,log,plan|addRect"');
 });
 
 describe('S15/S16/S18 phase lock and tickets', () => {
@@ -302,7 +306,7 @@ describe('tracing, progress and settings', () => {
   test('trace off: no trace lines; progress counts the pages read', async () => {
     await startRun('count-text-boxes.js');
     expect(lines().filter(l => l.startsWith('trace'))).toEqual([]);
-    expect(getRunState()!.progress).toMatchObject({reads: 3, pagesRead: 3, lastPage: 2});
+    expect(getRunState()!.progress).toMatchObject({reads: 3, pagesRead: 3, lastPage: 3});
   });
 
   test('trace on: every sn call is in the log with its result', async () => {
@@ -310,7 +314,7 @@ describe('tracing, progress and settings', () => {
     await loadSettings();
     await startRun('frame-every-page.js');
     const traces = lines().filter(l => l.startsWith('trace'));
-    expect(traces[0]).toMatch(/^trace line 2 sn\.note\(\) → /);
+    expect(traces[0]).toMatch(/^trace line 3 sn\.note\(\) → /);
     expect(traces.filter(l => /sn\.plan\.addRect\(/.test(l))).toHaveLength(3);
     expect(lines().find(l => l.startsWith('start'))).toMatch(/tracing sn calls/);
   });
@@ -330,5 +334,94 @@ describe('tracing, progress and settings', () => {
     const saved = await updateSettings({traceSnCalls: false});
     expect(saved).toBe(false);
     expect(getSettings().traceSnCalls).toBe(false);
+  });
+});
+
+describe('runner policy (P2, P4, P9–P11, P13) and pages from 1 (G1)', () => {
+  const WORK_ONLY = {
+    ...defaultPolicy(),
+    read: [{kind: 'folder' as const, path: 'Note/Work'}],
+    change: [{kinds: ['rect' as const], places: [{kind: 'folder' as const, path: 'Note/Work'}]}],
+  };
+
+  test('P2 a script that needs more than allowed: no script code runs, no log file', async () => {
+    device.scripts.set('greedy.js', '// @read all\nsn.log("ran");');
+    await startRun('greedy.js');
+    const s = getRunState()!;
+    expect(s.status).toBe('refused');
+    expect(s.refusal).toBe('policy');
+    expect(s.message).toBe('This script needs more than SuperRunner allows: reads all notes, but SuperRunner allows reading only in the current note.');
+    expect(lines()).not.toContain('log ran');
+    expect(device.logs.size).toBe(0);
+    expect(getPhase()).toBe('idle');
+  });
+
+  test('a broken header refuses the run naming the line', async () => {
+    device.scripts.set('old.js', '// @name Old\n// @add current\nsn.log("ran");');
+    await startRun('old.js');
+    expect(getRunState()!.message).toMatch(/line 2: @add: write \/\/ @change/);
+    expect(device.logs.size).toBe(0);
+  });
+
+  test('P4 current only through a folder: runs on a note inside it, refused outside', async () => {
+    device.policyText = serializePolicy(WORK_ONLY);
+    await loadPolicy();
+    await startRun('frame-every-page.js');
+    expect(getRunState()!.status).toBe('done');
+    const INBOX = '/storage/emulated/0/Note/Inbox/Call.note';
+    device.addNote(INBOX, {pages: 1});
+    device.open(INBOX);
+    await startRun('frame-every-page.js');
+    expect(getRunState()!.message).toMatch(/only in Note\/Work, and that note isn't in it/);
+  });
+
+  test('P9 narrowed before Apply: nothing applied, plan kept; restored: applies', async () => {
+    await startRun('frame-every-page.js');
+    const saved = await savePolicy({...defaultPolicy(), change: []});
+    expect(saved.ok).toBe(true);
+    await applyCurrentPlan();
+    let st = getRunState()!;
+    expect(st.applyMessage).toMatch(/^SuperRunner's settings changed since the plan was made: changes rectangles in the current note/);
+    expect(st.plan).not.toBeNull();
+    expect(st.applied).toBeNull();
+    expect(device.writes.filter(w => w.startsWith('note:'))).toEqual([]);
+    await savePolicy(defaultPolicy());
+    await applyCurrentPlan();
+    st = getRunState()!;
+    expect(st.applied).toMatchObject({applied: 3});
+  });
+
+  test('P10 broken policy file: defaults in effect with a problem line; @read all refused', async () => {
+    device.policyText = '{not json';
+    await loadPolicy();
+    expect(getPolicy()).toEqual(defaultPolicy());
+    expect(getPolicyProblem()).toMatch(/couldn't be read/);
+    device.scripts.set('greedy.js', '// @read all\nsn.log("ran");');
+    await startRun('greedy.js');
+    expect(getRunState()!.refusal).toBe('policy');
+  });
+
+  test('P11 no policy write while a script runs', async () => {
+    setPhase('running');
+    const r = await savePolicy({...defaultPolicy(), read: [{kind: 'all'}]});
+    expect(r.ok).toBe(false);
+    expect(device.policyWrites).toBe(0);
+    setPhase('idle');
+  });
+
+  test('P13 every run log names the policy and what the script declared', async () => {
+    await startRun('frame-every-page.js');
+    const text = [...device.logs.values()][0];
+    expect(text).toMatch(/\npolicy: sha256 [0-9a-f]{12}… {2}read current · change rect current · delete none · output own\n/);
+    expect(text).toMatch(/\ndeclared: read current · change rect current · delete none · output own\n/);
+  });
+
+  test('G1 pages count from 1 in scripts', async () => {
+    device.scripts.set('pages.js', 'const n = sn.note();\nconst els = await sn.elements(1);\nreturn [n.page, n.pageCount, els.length, sn.version];');
+    await startRun('pages.js');
+    expect(lines()).toContain('info result: [2,3,7,2]');
+    device.scripts.set('zero.js', 'await sn.elements(0);');
+    await startRun('zero.js');
+    expect(getRunState()!.message).toMatch(/line 1: .*page 0 doesn't exist: pages are 1 to 3/);
   });
 });

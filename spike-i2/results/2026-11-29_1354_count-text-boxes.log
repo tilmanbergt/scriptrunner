@@ -1,0 +1,19 @@
+# SuperRunner run log
+script: count-text-boxes.js (sha256 63fe270bc551…)  note: Note/2 Areas/Supernote Plugins/Superrunner Test.note
+fingerprint: mtime 1795955771000 size 547178 pages 4
+13:54:11 start Superrunner Test.note · page 2 of 4
+13:54:11 0 text boxes in 4 pages
+13:54:11 no changes proposed
+13:54:11 end 0.6 s (script 0.1 s, reading 0.5 s)
+# SuperRunner run log
+script: count-text-boxes.js (sha256 63fe270bc551…)  note: Note/2 Areas/Supernote Plugins/Superrunner Test.note
+fingerprint: mtime 1795955771000 size 547178 pages 4
+13:54:26 start Superrunner Test.note · page 2 of 4 · tracing sn calls
+13:54:26 trace line 4 sn.note() → {"name":"Superrunner Test.note","page":1,"pageCount":4}
+13:54:26 trace line 7 sn.elements(0, {"type":"textbox"}) → 0 elements · 70 ms
+13:54:26 trace line 7 sn.elements(1, {"type":"textbox"}) → 0 elements · 123 ms
+13:54:26 trace line 7 sn.elements(2, {"type":"textbox"}) → 0 elements · 85 ms
+13:54:27 trace line 7 sn.elements(3, {"type":"textbox"}) → 0 elements · 53 ms
+13:54:27 0 text boxes in 4 pages
+13:54:27 no changes proposed
+13:54:27 end 0.4 s (script 0.1 s, reading 0.3 s)

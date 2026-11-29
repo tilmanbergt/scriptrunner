@@ -24,10 +24,11 @@ export class PlanRecorder {
     private readonly pageSize: (page: number) => PageSize,
   ) {}
 
+  /** `page` as the script counts (from 1); the plan keeps SDK pages (from 0). */
   addRect(page: unknown, rect: unknown, line: number | null): void {
     const pageErr = pageProblem(page, this.scope.pageCount);
     if (pageErr) {throw new ScriptCallError(`sn.plan.addRect: ${pageErr}`);}
-    const p = page as number;
+    const p = (page as number) - 1;
     const rectErr = rectProblem(rect, this.pageSize(p));
     if (rectErr) {throw new ScriptCallError(`sn.plan.addRect: ${rectErr}`);}
     if (this.changes.length >= MAX_CHANGES) {throw new ScriptCallError(`sn.plan.addRect: more than ${MAX_CHANGES} changes`);}

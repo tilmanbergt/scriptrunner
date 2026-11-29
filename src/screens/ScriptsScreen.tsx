@@ -1,7 +1,8 @@
 /**
  * Scripts (docs/dev/history/technical-design-mvp.md §3.9, canvas "1 · Scripts"): the scripts in
- * EXPORT/SuperRunner/Scripts on the left, the selected one on the right with what it touches, its
- * source and Run. Lists page, they never scroll (Kept GTD's PagedSection).
+ * EXPORT/SuperRunner/Scripts on the left, the selected one on the right with what it declares, its
+ * source and Run. Each script is checked against the runner policy (design-runner-policy.md §5.1):
+ * one that needs more than allowed says what, and Run is disabled. Lists page, they never scroll.
  */
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
@@ -9,12 +10,14 @@ import PagedSection from '../ui/PagedSection';
 import PillButton from '../ui/PillButton';
 import StatusLine from '../ui/StatusLine';
 import {FONT, SPACING, useThemeColors} from '../ui/theme';
-import {describeScope, MVP_SCOPE} from '../domain/scope';
+import {describeExcess, Fit, fitsPolicy} from '../domain/policy';
+import {describeRights, Rights, storageRelative} from '../domain/rights';
 import {clockTime} from '../domain/runLogFormat';
 import {displayPath, fileName, SCRIPTS_FOLDER} from '../supernote/devicePaths';
 import {getCurrentFile, isNotePath} from '../supernote/hostContext';
 import {ensureFileReadPermission} from '../supernote/pluginPermissions';
 import {loadCatalog, ScriptEntry} from '../runner/scriptCatalog';
+import {getPolicy, subscribePolicy} from '../runner/policyStore';
 import {useEinkRefreshOnLoad} from '../utils/screenRefresh';
 
 interface Props {
@@ -22,12 +25,25 @@ interface Props {
   /** file → time of its last run in this session. */
   lastRuns: Record<string, number>;
   running: boolean;
+  onOpenSettings: () => void;
+}
+
+function fitOf(rights: Rights | null, note: string | null): Fit | null {
+  return rights ? fitsPolicy(rights, getPolicy(), note ? storageRelative(note) : undefined) : null;
+}
+
+/** The list row's second line: the problem, the fit, or the description. */
+function rowCaption(s: ScriptEntry, fit: Fit | null): string {
+  if (s.problem) {return s.problem;}
+  if (fit?.kind === 'exceeds') {return `needs more than allowed: ${fit.excess.map(e => describeExcess(e).split(',')[0]).join('; ')}`;}
+  if (fit?.kind === 'depends') {return `only on notes in ${fit.folders.join(', ')}`;}
+  return s.desc ?? s.file;
 }
 
 const ROW_HEIGHT = 64;
 const SOURCE_ROW_HEIGHT = 22;
 
-export default function ScriptsScreen({onRun, lastRuns, running}: Props): React.JSX.Element {
+export default function ScriptsScreen({onRun, lastRuns, running, onOpenSettings}: Props): React.JSX.Element {
   const {textColor, borderColor} = useThemeColors();
   const [loading, setLoading] = useState(true);
   const [scripts, setScripts] = useState<ScriptEntry[]>([]);
@@ -36,6 +52,8 @@ export default function ScriptsScreen({onRun, lastRuns, running}: Props): React.
   const [note, setNote] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   useEinkRefreshOnLoad(loading);
+  const [, setPolicyTick] = useState(0);
+  useEffect(() => subscribePolicy(() => setPolicyTick(t => t + 1)), []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -58,7 +76,8 @@ export default function ScriptsScreen({onRun, lastRuns, running}: Props): React.
 
   const current = scripts.find(s => s.file === selected) ?? null;
   const sourceLines = useMemo(() => (current?.source ?? '').replace(/\r\n/g, '\n').split('\n'), [current]);
-  const scope = describeScope(MVP_SCOPE);
+  const currentFit = current ? fitOf(current.rights, note) : null;
+  const blocked = currentFit?.kind === 'exceeds';
 
   return (
     <View style={styles.root}>
@@ -77,16 +96,18 @@ export default function ScriptsScreen({onRun, lastRuns, running}: Props): React.
           renderRow={s => {
             const on = s.file === selected;
             const last = lastRuns[s.file];
+            const fit = fitOf(s.rights, note);
+            const flagged = !!s.problem || fit?.kind === 'exceeds';
             return (
               <Pressable onPress={() => setSelected(s.file)} style={[styles.row, {borderColor}, on && styles.rowOn]}>
                 <View style={styles.rowText}>
                   <Text style={[styles.rowName, on && styles.onText]} numberOfLines={1}>{s.name}</Text>
                   <Text style={[styles.rowDesc, on && styles.onText]} numberOfLines={1}>
-                    {s.problem ? s.problem : s.desc ?? s.file}
+                    {rowCaption(s, fit)}
                   </Text>
                 </View>
-                <Text style={[styles.rowMeta, on && styles.onText, s.problem ? styles.bold : null]}>
-                  {s.problem ? '● error' : last ? clockTime(last) : 'never'}
+                <Text style={[styles.rowMeta, on && styles.onText, flagged ? styles.bold : null]}>
+                  {s.problem ? '● error' : fit?.kind === 'exceeds' ? '● too much' : last ? clockTime(last) : 'never'}
                 </Text>
               </Pressable>
             );
@@ -116,10 +137,19 @@ export default function ScriptsScreen({onRun, lastRuns, running}: Props): React.
             <Text style={styles.caption}>{current.file} · {sourceLines.length} lines</Text>
             <View style={[styles.facts, {borderColor}]}>
               <Fact label="Runs on" value={note ? fileName(note) : 'no note open'} strong />
-              <Fact label="Reads" value={scope.reads} />
-              <Fact label="Proposes" value={scope.proposes} />
+              {current.rights ? (
+                <Text style={styles.rights}>This script {describeRights(current.rights).join('; ')}.</Text>
+              ) : null}
             </View>
             {current.problem ? <StatusLine text={`Won't run: ${current.problem}`} strong /> : null}
+            {currentFit?.kind === 'exceeds' ? (
+              <StatusLine
+                text={`Won't run: it needs more than SuperRunner allows. ${currentFit.excess.map(describeExcess).join(' ')}`}
+                strong
+                action={{label: 'Settings', onPress: onOpenSettings}}
+              />
+            ) : null}
+            {currentFit?.kind === 'depends' ? <StatusLine text={`Runs only on notes in ${currentFit.folders.join(', ')}.`} /> : null}
             <View style={styles.source}>
               <PagedSection<{n: number; text: string}>
                 header="Script"
@@ -142,7 +172,7 @@ export default function ScriptsScreen({onRun, lastRuns, running}: Props): React.
               <PillButton
                 label={running ? 'Running…' : 'Run'}
                 onPress={() => onRun(current.file)}
-                disabled={running || !note || !!current.problem}
+                disabled={running || !note || !!current.problem || blocked}
                 primary
                 size="large"
                 textColor={textColor}
@@ -187,6 +217,7 @@ const styles = StyleSheet.create({
   fact: {flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4},
   factLabel: {fontSize: FONT.medium, color: '#000000'},
   factValue: {fontSize: FONT.medium, color: '#000000', flexShrink: 1, marginLeft: SPACING.base},
+  rights: {fontSize: FONT.small, color: '#000000', paddingVertical: 4, lineHeight: 20},
   source: {flex: 1, minHeight: 120},
   code: {fontFamily: 'monospace', fontSize: 14, height: SOURCE_ROW_HEIGHT, color: '#000000'},
   lineNo: {color: '#999999'},

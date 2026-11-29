@@ -4,6 +4,7 @@
  * the host grant first (layer L1): the host enforces FILE:READ/WRITE on native file access too (S0 §10).
  */
 import {NativeModules} from 'react-native';
+import pluginConfig from '../../PluginConfig.json';
 import {log, logError} from '../utils/log';
 import {errorMessage} from '../utils/errorMessage';
 import {ensureFileReadPermission, hasPluginPermission, FILE_READ_PERMISSION, FILE_WRITE_PERMISSION, forgetPermissionGrants} from './pluginPermissions';
@@ -28,6 +29,9 @@ interface SuperRunnerFileNative {
   statNote(path: string): Promise<NoteStat>;
   readSettings(): Promise<string | null>;
   writeSettings(text: string): Promise<boolean>;
+  listFolders(relative: string): Promise<string[]>;
+  readPolicy(pluginId: string): Promise<string | null>;
+  writePolicy(pluginId: string, text: string): Promise<boolean>;
 }
 
 function native(): SuperRunnerFileNative {
@@ -99,4 +103,25 @@ export async function writeSettingsFile(text: string): Promise<boolean> {
   if (!(await hasPluginPermission(FILE_WRITE_PERMISSION))) {return false;}
   await call('writeSettings', () => native().writeSettings(text));
   return true;
+}
+
+/**
+ * The runner policy lives in the plugin host's private folder, under this plugin's ID
+ * (technical-design-0.2.md D7). No FILE:* grant is involved: the folder isn't shared storage.
+ */
+export const PLUGIN_ID: string = pluginConfig.pluginID;
+
+/** runner-policy.json's text, or null when there is none yet. */
+export async function readPolicyFile(): Promise<string | null> {
+  return call('readPolicy', () => native().readPolicy(PLUGIN_ID));
+}
+
+export async function writePolicyFile(text: string): Promise<void> {
+  await call('writePolicy', () => native().writePolicy(PLUGIN_ID, text));
+}
+
+/** Subfolder names of a folder below Note/ ("Note/Work"), for choosing folders in Settings. Needs FILE:READ. */
+export async function listNoteFolders(relative: string): Promise<string[]> {
+  if (!(await ensureFileReadPermission())) {throw new PermissionMissing('read');}
+  return call('listFolders', () => native().listFolders(relative));
 }

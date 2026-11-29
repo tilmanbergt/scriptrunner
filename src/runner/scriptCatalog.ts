@@ -3,7 +3,8 @@
  * header, the source, and whether the script would even start (syntax and rewrite checked up
  * front, so a broken script shows "● error" in the list instead of failing at Run).
  */
-import {fallbackName, parseScriptHeader} from '../domain/scriptHeader';
+import {Rights} from '../domain/rights';
+import {fallbackName, parseRights, parseScriptHeader} from '../domain/scriptHeader';
 import {ensureFolders, listScripts, PermissionMissing, readScript} from '../supernote/superRunnerFile';
 import {errorMessage} from '../utils/errorMessage';
 import {transformScript} from './scriptTransform';
@@ -15,8 +16,10 @@ export interface ScriptEntry {
   size: number;
   mtimeMs: number;
   source: string | null;
-  /** Why it won't start (read failed, syntax), or null. */
+  /** Why it won't start (read failed, syntax, a broken rights line), or null. */
   problem: string | null;
+  /** What the script declares (null when its header is broken or unreadable). */
+  rights: Rights | null;
 }
 
 export type CatalogResult =
@@ -43,6 +46,11 @@ export async function loadCatalog(): Promise<CatalogResult> {
         problem = source === null ? `can't read: ${errorMessage(e)}` : errorMessage(e);
       }
       const header = source ? parseScriptHeader(source) : null;
+      let rights: Rights | null = null;
+      if (header) {
+        const r = parseRights(header);
+        if (r.ok) {rights = r.rights;} else if (!problem) {problem = `line ${r.line}: ${r.error}`;}
+      }
       scripts.push({
         file: f.name,
         name: header?.name ?? fallbackName(f.name),
@@ -51,6 +59,7 @@ export async function loadCatalog(): Promise<CatalogResult> {
         mtimeMs: f.mtimeMs,
         source,
         problem,
+        rights,
       });
     }
     return {ok: true, scripts, foldersReady};

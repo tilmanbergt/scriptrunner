@@ -1,6 +1,6 @@
 # Technical design: SuperRunner 0.2.0 (iteration 2)
 
-Status: v1 (2026-11-29). Accepted by Tilman, D1 and D2 confirmed. Step I0 (device spike, `spike-i2/`) built; I1 onwards not implemented.
+Status: v1 (2026-11-29). Accepted by Tilman, D1 and D2 confirmed. Step I0 done (device spike, §17), I1 built (§18, device test pending); I2 onwards not implemented. v2 after I0: undo journal instead of note copies (§7.7), no FILE:DELETE for keywords (D6).
 
 This is the umbrella design for the next release. It covers steps 1–4 of the plan after the MVP and
 takes in two designs that already exist, with the amendments listed in §2.3:
@@ -17,7 +17,7 @@ In 0.2.0 means steps 1–4:
 1. **Output files and results:** `sn.out.write`, `sn.report`, a Results tab with Go to.
 2. **Reading across notes:** `sn.notes`, keywords, titles, stars (U4, U5).
 3. **Keyword changes on the current note:** add, rename, remove (U1–U3 on one note).
-4. **Keyword changes across folders:** the same in notes that aren't open, with backups.
+4. **Keyword changes across folders:** the same in notes that aren't open, with an undo journal.
 
 Plus the runner policy, the `std` library, and the time limit as a setting.
 
@@ -37,11 +37,12 @@ changes are recorded, reviewed, and applied by the apply engine with a ticket, a
 **I-R3 Writes during a run stay inside `EXPORT/SuperRunner/`** (MVP R5). Output files are SuperRunner's
 own files and are written there at the end of a successful run, never into `Note/` or anywhere else.
 
-**I-R4 Removals are confirmed.** A plan that removes anything shows what goes before Apply, and only
-then is FILE:DELETE asked for.
+**I-R4 Removals are confirmed.** A plan that removes anything shows what goes before Apply. (No host
+FILE:DELETE is needed for keywords, I0-3.)
 
-**I-R5 Changes to notes that aren't open are backed up first.** Before the first write to such a note, a
-copy goes to `EXPORT/SuperRunner/Backups/`.
+**I-R5 Every keyword apply can be undone.** Before the first write, an undo journal (the inverse of each
+change) is saved to `EXPORT/SuperRunner/Undo/`; the Applied view offers **Undo**, which goes through review
+and Apply like any plan (§7.7). Whole-note copies were dropped after I0: the largest note is 194 MB.
 
 **I-R6 A changed note is never written.** Every note an apply writes to is checked against its
 fingerprint at Apply. If one changed, nothing at all is applied.
@@ -49,7 +50,7 @@ fingerprint at Apply. If one changed, nothing at all is applied.
 **I-R7 Libraries only shorten scripts.** Safety lives in the core (libraries design §2).
 
 **I-R8 Every log tells the whole story:** policy, declared rights, libraries used, notes read, outputs
-written, backups made, per-change results.
+written, undo journal, per-change results.
 
 ## 2. Assessment: how the parts fit
 
@@ -74,9 +75,9 @@ written, backups made, per-change results.
 | D3 | **Rights grammar.** The concept doc has `@add`/`@modify`. The use-cases example scripts write `@change keywords` without `in`, which under the policy grammar means `current`, but they read `folder:Note`. | **The policy grammar (policy §3) is the only grammar.** The example scripts get `in folder:…` (the `-std` versions already have it). `@add`/`@modify` are a parse error naming the line and the replacement. |
 | D4 | **Kinds the grammar names but 0.2.0 can't do:** `textboxes`, `titles` (change), `elements` (delete). | **Parse error "not supported yet"** in headers and not offered in the policy editor, so nobody gets a right that does nothing. They come back with U6. |
 | D5 | **Output without `@output`.** The policy requires an output place; its open point 3 asks for a default. My step 1 proposed `Outputs/<script>/`. | **Every script may write to its own folder `Outputs/<script-slug>/` without declaring it**, and `DEFAULT_POLICY` allows it (`output: own`). Other output folders need `@output folder:<name>` and the policy. Outputs are SuperRunner's own files, inside R5. |
-| D6 | **Is rename a change or a delete?** Technically it is insert + delete (use-cases §2.1). | **A rename is a change** (`@change keywords`); only `removeKeyword` is a delete. Whether the *host* wants FILE:DELETE for the delete half is device check I0-3. If it does, Apply asks for it for renames too, without the removal confirmation. |
-| D7 | **Where the policy lives.** Policy §6: plugin private folder. `settings.json` (trace) is in `EXPORT/SuperRunner/`. | **Both stay.** Harmless settings (trace, time limit) in `settings.json`, the policy in the private folder. How Kotlin finds that folder is device check I0-5; fallback `EXPORT/SuperRunner/.policy.json`. |
-| D8 | **Writing to the open note.** The MVP writes rectangles through the open note (`insertPageElements`). Keywords are file-level calls only (`PluginFileAPI`). For the open note that needs `saveCurrentNote()` first, and possibly `reloadFile()` after. | **Rectangles as in the MVP. Keywords always file-level, in every note.** For the open note: save before, reload after, if device check I0-2 shows it's needed. |
+| D6 | **Is rename a change or a delete?** Technically it is insert + delete (use-cases §2.1). | **A rename is a change** (`@change keywords`); only `removeKeyword` is a delete. I0-3: `deleteKeyWord` works with FILE:DELETE never granted, so keyword changes need **no** FILE:DELETE; the removal confirmation (I-R4) stays, without a host dialog. FILE:DELETE is not declared in 0.2.0. |
+| D7 | **Where the policy lives.** Policy §6: plugin private folder. `settings.json` (trace) is in `EXPORT/SuperRunner/`. | **Both stay.** Harmless settings (trace, time limit) in `settings.json`, the policy in the private folder. I0-5: `getPluginDirPath` is `<pluginhost filesDir>/plugins/<pluginID>`, where the plugin's bundle lives (an update may replace it), and Kotlin's `filesDir` is the plugin host's, shared by all plugins. So the policy goes to `<filesDir>/plugin-data/<pluginID>/runner-policy.json`, with the pluginID a Kotlin constant checked against `getPluginDirPath` at start. Device test in I1: the policy survives a plugin update. |
+| D8 | **Writing to the open note.** The MVP writes rectangles through the open note (`insertPageElements`). Keywords are file-level calls only (`PluginFileAPI`). For the open note that needs `saveCurrentNote()` first, and possibly `reloadFile()` after. | **Rectangles as in the MVP. Keywords always file-level, in every note.** For the open note: `saveCurrentNote()` before. I0-2: the keywords show in the open note's keyword list without `reloadFile()`; whether the NOTE app's next save keeps them is still to confirm (§17). |
 | D9 | **Steps.** Libraries L0–L4, the policy has none, the use-cases doc has its own order, and steps 1–4. | **One step plan, §14.** The libraries' L0 joins one device spike with the other device checks. |
 | D10 | **Time limit.** You said 5 minutes for now, a setting later. Folder runs read many notes. | **5 minutes stays the default.** Reading still doesn't count. The setting (1–30 min, `settings.json`) comes in the last step, after timing on the device. |
 | D11 | **Several notes in one plan.** The MVP plan has one `note` and one fingerprint; the ticket is bound to one note. | **Each change carries its note.** The plan holds one fingerprint per note, and the ticket a set of notes (§7). |
@@ -261,15 +262,12 @@ In order; each failure stops Apply with its own sentence and changes nothing:
 2. **Scope** re-check of every checked change (L2).
 3. **FILE:WRITE** (`ensureFileWritePermission`). Refused → plan kept.
 4. **Removals:** a confirmation that names them ("Remove 3 keywords in 2 notes: "todo-old" on p. 2 of
-   A.note, …? This can't be undone, except from the backup."). Then `ensureFileDeletePermission` with that
-   text. Cancel or refused → nothing applied, plan kept. For renames only FILE:DELETE, if I0-3 shows the
-   host needs it (D6).
+   A.note, …? You can undo it afterwards."). Cancel → nothing applied, plan kept. No host dialog (D6).
 5. **Rectangles** need the bound note to be open (MVP). Keyword changes don't.
 6. **`saveCurrentNote()`** if the open note is one of the plan's notes.
 7. **Fingerprints** of every note with a checked change (§7.5). Any changed → "2 notes changed since the
    plan was made: A.note (p. 3 keywords changed), B.note (pages 12 → 13). Run the script again." Plan dropped.
-8. **Backups** of every note that gets a keyword change (§7.7). A failure → nothing applied, plan kept,
-   the reason named.
+8. **Undo journal** written (§7.7). A failure → nothing applied, plan kept, the reason named.
 9. `beginApply` → a ticket for the set of notes and the approved kinds (`writeLock.ts`: `notes: ReadonlySet<string>`,
    `kinds: ReadonlySet<ChangeKind>`).
 10. Apply engine (§7.6). It releases the ticket at the end.
@@ -277,8 +275,8 @@ In order; each failure stops Apply with its own sentence and changes nothing:
 ### 7.5 Fingerprint v2
 
 Per note: `{path, pageCount, pages: {[page]: {elements: number, keywords: string[] (sorted)}}}`, only for
-the pages that have changes. `elements` now comes from `PluginFileAPI.getElementCounts` (cheaper than
-reading the elements, as the MVP does). Taken when the plan is made, compared at gate W for checked
+the pages that have changes. `elements` now comes from `PluginFileAPI.getElementCounts`, which returns the page's total as a number
+in about 40 ms (I0-9), instead of reading the elements as the MVP does. Taken when the plan is made, compared at gate W for checked
 changes only (MVP §14). `mtime` and size are logged, not compared (MVP open point 4).
 
 ### 7.6 Apply engine v2 (`runner/applyEngine.ts`)
@@ -288,26 +286,35 @@ Notes in path order; the bound note first. Per note, per page, in this order:
 1. **Adds and the insert half of renames:** `PluginFileAPI.insertKeyWord(path, page, text)`.
 2. **Removes and the delete half of renames:** before **each** delete, `getKeyWords(path, [page])` again
    and look up the index of the keyword by text. Never computed, never reused: each delete shifts the
-   rest (use-cases §2.1, as Kept GTD does it). Not found → that change fails.
+   rest (use-cases §2.1, as Kept GTD does it; I0 saw `SR-IDX-B` go from index 2 to 1). Not found → that
+   change fails. I0-1: `KeyWord.page` and `insertKeyWord`'s page are 0-based like the SDK; `index` is
+   1-based per page and is the right value for `deleteKeyWord` as given.
 3. **Rectangles** (bound note only): `insertPageElements`, as the MVP.
 
-A rename inserts first, so a failed insert leaves the old keyword, never none. After the bound note's
-keyword changes: `reloadFile()` if I0-2 needs it, then `requestEinkRefresh`.
+A rename inserts first, so a failed insert leaves the old keyword, never none. A keyword made with the
+lasso carries a picture that a rename drops; the device never shows that picture, so nothing visible
+changes (I0). After the bound note's keyword changes: `requestEinkRefresh` (no `reloadFile`, I0-2).
 
 Results per change as the MVP has them: `applied | skipped | failed | not applied`. The first failure
 stops the apply; everything after it is `not applied`; the log and the Applied view list exactly what
 went in.
 
-### 7.7 Backups
+### 7.7 Undo journal (replaces note copies)
 
-- Before any write: for each note that gets a keyword change, the native `backupNote(path, runId)`
-  copies it to `EXPORT/SuperRunner/Backups/<YYYY-MM-DD_HHMM>_<script-slug>/<path below Note/>`.
-- The bound note is backed up after `saveCurrentNote()`.
-- The space needed is checked first (sum of sizes + 10 %, against free space). Too little → nothing applied.
-- Kept: the last 20 apply runs with backups. Older backup folders are deleted by the native
-  `pruneBackups(keep)` after a successful backup, inside `Backups/` only.
-- Restoring is by hand (file manager or USB); Help says how. Undo comes later.
-- Rectangle-only applies to the bound note get no backup (as in the MVP).
+I0-10 copied the largest note (194 MB) in 6.8 s with 2.5 GB free; a folder run touching 50 notes could
+need gigabytes and minutes for copies. Keyword changes are exactly invertible instead, so 0.2.0 keeps
+an **undo journal** and no note copies:
+
+- Before any write, `Undo/<YYYY-MM-DD_HHMM>_<script-slug>.json` is written (native `writeUndo`, §9): run id,
+  script, and for each checked change its inverse (`add` → remove, `remove` → add, `rename a→b` → rename
+  b→a), with note and page. Each change's result is appended after the apply, so only applied changes
+  are undone.
+- The Applied view has **Undo**: it turns the journal's applied entries into a new plan (one change per
+  inverse, `why: "undo of <run>"`), shown in review like any plan and applied through gate W, with the
+  fingerprints taken when Undo is tapped. A note changed since then is refused like any other.
+- Older journals are kept for the record (small JSON files); undoing them from a list comes later.
+- Rectangle-only applies to the bound note get no journal (as in the MVP).
+- File copies come back with deleting elements (U6), where nothing else can restore the content.
 
 ## 8. Libraries
 
@@ -320,14 +327,13 @@ As in `technical-design-script-libraries.md`, with §2.3's amendments. `std` 0.1
 |---|---|---|
 | `listNotes(folder, recursive)` | reads `Note/**` | folder below `/storage/emulated/0/Note`, canonical, no symlinks out; `.note` only; max 5 000 entries |
 | `writeOutput(folder, name, text)` | writes `EXPORT/SuperRunner/Outputs/<folder>/<name>` | folder `^[A-Za-z0-9 _-]{1,60}$`, name pattern §5.1, ≤ 5 MB |
-| `backupNote(path, runFolder)` | reads a `.note` below `Note/`, writes `Backups/<runFolder>/…` | source below `Note/`; target canonical inside `Backups/` |
-| `pruneBackups(keep)` | deletes in `Backups/` | only folders matching the run-folder pattern, only inside `Backups/` |
-| `freeSpace()` | | |
+| `writeUndo(name, json)`, `appendUndo(name, json)` | writes `EXPORT/SuperRunner/Undo/<name>` | name `^\d{4}-\d{2}-\d{2}_\d{4}_[a-z0-9-]{1,60}\.json$`, ≤ 1 MB |
+| `readUndo(name)` | reads it back for Undo | same name rule |
 | `readPolicy()`, `writePolicy(json)` | private folder (D7) | fixed file name, ≤ 16 KB, atomic |
 | `readSettings`, `writeSettings` | as built | |
 
-There is still no general write or delete. `pruneBackups` is the only delete, and only of SuperRunner's
-own backup folders.
+There is still no general write and no delete at all. (I0-10's cleanup of its copy failed without
+FILE:DELETE: the host seems to guard native deletes in `EXPORT/` too, as it guards native reads.)
 
 ## 10. Screens
 
@@ -335,10 +341,10 @@ own backup folders.
   deletes keywords" with Run disabled (policy §5.1). The detail panel lists the declared rights, the
   libraries used, and each excess with a **Settings** pill.
 - **Last run:** tabs `Changes · Results · Log`. Grouped changes (§7.3), the removal confirmation (§7.4),
-  outputs and backups listed under the head line.
+  outputs and the undo journal listed under the head line; **Undo** after an apply with keyword changes.
 - **Settings:** sections *What scripts may do* (policy editor, policy §6), *Run log* (trace, as built),
   *Time limit* (minutes, step I7).
-- **Help:** the new `sn` calls, rights and policy, outputs, backups and how to restore, `std`.
+- **Help:** the new `sn` calls, rights and policy, outputs, the undo journal and Undo, `std`.
 
 ## 11. Run log v2
 
@@ -354,7 +360,7 @@ uses: std 0.1.0 (bundled, sha256 77ab…)
 11:24:09 count renamed 11 · duplicates removed 3
 11:24:09 out Outputs/standardize-keywords/report.csv (2.1 KB)
 11:24:09 end 6.1 s (script 0.4 s, reading 5.7 s) · 214 notes read
-11:26:10 apply 14 of 14 in 6 notes · backups: Backups/2026-11-29_1126_standardize-keywords (6 notes, 31 MB)
+11:26:10 apply 14 of 14 in 6 notes · undo: Undo/2026-11-29_1126_standardize-keywords.json
 11:26:11 ✓ Work/A.note p. 2 gtd → GTD
 …
 11:26:14 applied 14, failed 0
@@ -383,12 +389,12 @@ with pages counted from 1 in scripts. New:
 - K1 **Recorder.** A keyword of 44 characters, a rename of a keyword not on the page, and a second change to the same keyword each throw naming the line; an add of an existing keyword is ignored and counted.
 - K2 **Rename order.** Insert fails → old keyword still there, change `failed`, the rest `not applied`.
 - K3 **Fresh index.** Two removals on one page → each delete looks up its own index (fake device shifts indexes).
-- K4 **Removal confirmation.** Cancel → nothing applied, plan kept; FILE:DELETE refused → the same.
+- K4 **Removal confirmation.** Cancel → nothing applied, plan kept. No FILE:DELETE dialog.
 - K5 **Changed keywords.** A keyword added by hand on a planned page after the run → Apply refused, the message names the note and page, plan dropped.
 - K6 **Changed unchecked note.** A note whose changes are all unchecked changed meanwhile → Apply goes ahead.
 - K7 **Several notes.** Plan for 3 notes, insert fails in note 2 → note 1 applied, note 2 `failed`/`not applied`, note 3 `not applied`; ticket released.
-- K8 **Backups first.** Not enough free space → nothing applied, no backup folder left half-written; enough → one copy per note, then the writes.
-- K9 **Prune.** A 21st apply with backups leaves 20 backup folders; nothing outside `Backups/` is touched (Kotlin test).
+- K8 **Journal first.** The journal can't be written → nothing applied; it holds the inverse of every checked change before the first write and each change's result after.
+- K9 **Undo.** Undo of an apply with an add, a rename and a removal plans remove, reverse rename and add; applied, the keywords are as before the first apply. A note changed in between is refused.
 - K10 **Ticket.** The ticket refuses a write to a note not in its set, and a kind not approved (S16 extended).
 - K11 **Open note.** A keyword change to the bound note → saved before, (reloaded after, if I0-2), visible on screen.
 
@@ -421,8 +427,8 @@ One throwaway build (`spike-i2/`, like `spike-s0/`), one report file, before ste
 | I2 | **Output and results** (step 1): `sn.out`, `report`, `section`, `count`, Results tab, Go to, native `writeOutput` | O1–O4 | output file appears; Go to |
 | I3 | **Reading across notes** (step 2): `listNotes`, handles, read cache, scope places, progress per note, `keyword-index.js`, `find-pages.js` | M1–M5 | timing on your notes |
 | I4 | **std** (libraries L1–L3; L4 for `find`): loader, `std` 0.1, `gen-std`, error lines, `find-pages-std.js` | S-L1…S-L14 | S-L15 |
-| I5 | **Keyword changes on the current note** (step 3): plan v2, recorder, grouped review, gate W v2 (single note), apply keywords, removal confirmation, FILE:DELETE in `PluginConfig.json`, `keywords-from-path.js`, `remove-keywords.js`, `std.ensure…` | K1–K5, K10, K11 | on a test note |
-| I6 | **Keyword changes across folders** (step 4): several notes per plan, per-note fingerprints, backups and pruning, apply into closed notes, `standardize-keywords(-std).js` | K6–K9 | on a copy of a test folder |
+| I5 | **Keyword changes on the current note** (step 3): plan v2, recorder, grouped review, gate W v2 (single note), apply keywords, removal confirmation, undo journal and Undo, `keywords-from-path.js`, `remove-keywords.js`, `std.ensure…` | K1–K5, K8–K11 | on a test note |
+| I6 | **Keyword changes across folders** (step 4): several notes per plan, per-note fingerprints, apply into closed notes, `standardize-keywords(-std).js` | K6, K7 | on a test folder |
 | I7 | Time-limit setting, Help, `docs/user/`, device test checklist, 0.2.0 | | full checklist |
 
 After I2, I3, I5 and I6 there is a build worth putting on the device; each is usable on its own.
@@ -435,20 +441,69 @@ New:
 - `src/runner/readCache.ts`, `src/runner/noteHandles.ts`, `src/runner/outputs.ts`, `src/runner/results.ts`, `src/runner/libraries.ts`
 - `src/stdlib/std.js`, `std.generated.ts`, `std.released.json`, `scripts/gen-std.js`
 - `src/screens/PolicyEditPane.tsx`, `src/screens/ResultsList.tsx`, `src/screens/RemovalConfirm.tsx`
-- `docs/user/` (scripts, rights and policy, outputs and backups, std)
+- `docs/user/` (scripts, rights and policy, outputs and undo, std)
 - `docs/dev/device-test-0.2.md`, `spike-i2/`
 
 Changed: `domain/plan.ts`, `domain/scope.ts`, `domain/scriptHeader.ts`, `domain/runLogFormat.ts`,
 `domain/settings.ts`, `runner/snApi.ts`, `runner/planRecorder.ts`, `runner/gates.ts`, `runner/applyEngine.ts`,
 `runner/runController.ts`, `runner/execute.ts`, `runner/scriptCatalog.ts`, `supernote/writeLock.ts`,
 `supernote/noteFileApi.ts`, `supernote/superRunnerFile.ts`, the Kotlin module and paths (+ tests), the
-screens, `PluginConfig.json` (FILE:DELETE), `examples/scripts/*`.
+screens, `examples/scripts/*`.
 
 ## 16. Open points
 
 1. ~~D1 and D2~~ → confirmed (2026-11-29).
 2. Should an output file of the same name get a date suffix instead of replacing the old one? Proposed: replace (§5.1).
-3. Backups: keep 20 apply runs, or a size limit instead?
-4. After I0: whether `reloadFile()` disturbs the user (jumps to page 1?) when a keyword changes in the open note.
+3. ~~Backups: keep 20 apply runs, or a size limit?~~ → undo journal instead (§7.7).
+4. ~~Whether `reloadFile()` disturbs the user~~ → not needed (I0-2). Still open: does the NOTE app's next save keep keywords written into the open note (§17)?
 5. Policy editor: browse folders below `Note/` with Kept's `FileBrowserPane` (policy §6). It needs `listNotes`-style folder
    listing, so it comes with I1's native work; or type the path in I1 and browse in I3?
+
+## 17. As built: I0 device spike (2026-11-29, A5 X)
+
+Report: `spike-i2/results/i0-report-20261129T135529.txt`. Test notes `SR-Open` (2 pages, lasso keyword
+"SR2" on page 2) and `SR-Closed` (2 pages) in `Note/2 Areas/Supernote Plugins/`.
+
+| # | Result | Consequence |
+|---|---|---|
+| I0-1 | `getKeyWords` → `[{index: 1, page: 1, keyword: "SR2"}]` for page 2: **`page` is 0-based**; `insertKeyWord(path, 0, …)` lands on page 1. `index` is 1-based per page; `deleteKeyWord(path, page, index)` with the index as given deletes the right keyword; after a delete the others on the page shift down (2 → 1). | `sn` converts pages at its edge (D1); the index is looked up before every delete (§7.6) |
+| I0-2 | `insertKeyWord` into the **open** note after `saveCurrentNote()`: both keywords in the keyword list, on page 1, without `reloadFile()`. Not recorded: whether they survive the NOTE app's next save. | D8; one quick check left |
+| I0-3 | `deleteKeyWord` succeeded with FILE:DELETE never granted (`hasPermission` 0). | D6: no FILE:DELETE for keywords |
+| — | Rename of the lasso keyword (insert "SR2-renamed", delete "SR2"): the list shows the new text; the lasso picture is never shown on the device, so nothing visible is lost. | use-cases open point 2 closed |
+| I0-4 | `insertKeyWord` into the **closed** `SR-Closed`: `getKeyWords` right after sees it; seen in its keyword list after opening it. | file-level writes into closed notes (§7.6) |
+| I0-5 | `getPluginDirPath` = `/data/user/0/com.ratta.supernote.pluginhost/files/plugins/<pluginID>`; Kotlin `filesDir` = `…/pluginhost/files` (the host's, shared); both writable; `getExternalFilesDir` not writable. | D7 |
+| I0-6 | `PluginFileAPI.openFile(path, 1)` then `closePluginView()`: `SR-Closed` opened on page 2. | Go to (§5.2) as designed |
+| I0-7 | `Note/`: 626 notes in 439 folders, listed natively in 0.64 s. 200 notes (1 938 pages): `getNoteTotalPageNum` 21 ms, `getKeyWords` 39 ms, `getTitles` 24 ms, `searchFiveStars` 31 ms on average (max 680 ms); 24 s in total, ~120 ms per note for all four. | All of `Note/`: ~25 s for page counts + keywords, ~75 s for all four. Reads don't count against the budget; lazy reads and the per-note progress line matter (§6) |
+| I0-8 | `//# sourceURL=` works in Hermes: `at inner (sr-library-std.js:2:29)`, `at anonymous (sr-script-script.js:3:17)`; without it `(:2:29)`. No extra line offset. | libraries §7.1 approach A; L0 done |
+| I0-9 | `getElementCounts(path, page)` → a number (the page's total), ~41 ms. | fingerprint v2 (§7.5) |
+| I0-10 | Largest note 194 MB, copied with `java.io` in 6.8 s, same size; 2.5 GB free. Deleting the copy afterwards failed (`deleteRecursively` → false), most likely because the host guards native deletes without FILE:DELETE. | §7.7 undo journal instead of copies; no native delete in 0.2.0 |
+
+Spike bug: Cleanup ran while `SR-Closed` was open (after 5 openFile), so `SR-Open` still has
+`SR-IDX-B` and `SR2-renamed`, which allows the I0-2 save check afterwards.
+
+## 18. As built: I1 (2026-11-29)
+
+Rights, runner policy and pages from 1. Checked off the device: TypeScript, ESLint, 93 Jest tests
+(new: rights grammar, P1–P8, P10, P12 in `__tests__/domain/policy.test.ts`; P2, P4, P9, P10, P11, P13,
+G1 and a broken-header refusal against the fake device), the release JS bundle, and `SuperRunnerPaths`
+with kotlinc (6 tests: `policyFile`, `noteFolder` added). Device test: `docs/dev/device-test-i1.md`.
+
+- `domain/rights.ts`: places, kinds, the grammar shared by header and policy, path rules, plain words.
+  `domain/scriptHeader.ts` keeps every header line (`lines`, `headerList`) and has `parseRights`.
+- `domain/policy.ts`: `defaultPolicy`, `parsePolicy`/`serializePolicy`, `fitsPolicy`, `describeExcess`,
+  `widensDelete`. Output places in the policy: `own` (always), `all` (any folder below Outputs/),
+  `folder:<name>`; the editor offers own + an "any other folder" switch.
+- `domain/scope.ts`: `ResolvedScope` holds the declared rights; `readProblem`/`changeProblem` use them.
+- Gate R reads the script itself, parses its rights (a broken header refuses with the line) and checks
+  the policy before FILE:WRITE and before any script code; refusals write no log. Gate W checks the
+  policy first.
+- `runner/policyStore.ts`; native `readPolicy`/`writePolicy` (pluginID from `PluginConfig.json`,
+  `<filesDir>/plugin-data/<pluginID>/runner-policy.json`, atomic write, ≤ 16 KB) and `listFolders`
+  (read-only, below `Note/`).
+- Screens: Scripts shows what a script declares and its fit ("● too much", Run disabled, Settings
+  pill); Settings has *What scripts may do* with `PolicyEditPane` (toggles, folder list, folder browser,
+  delete confirmation); Last run's refusal has a Settings pill.
+- `sn.version` = 2; pages from 1 at the `sn` edge (D1); the plan keeps SDK pages.
+- Not yet: the policy editor can't edit named output folders (only "any"); the per-kind editor stores
+  one entry per kind.
+

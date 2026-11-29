@@ -59,4 +59,21 @@ class SuperRunnerPathsTest {
         }
         assertThrows(SecurityException::class.java) { paths.settingsFile() }
     }
+
+    @Test
+    fun policyFileIsInPluginData() {
+        assertEquals(File(root.canonicalFile, "plugin-data/9fih4ot64rw9ky9n/runner-policy.json"), SuperRunnerPaths.policyFile(root, "9fih4ot64rw9ky9n"))
+        for (bad in listOf("../x", "ABC", "9fih4ot64rw9ky9n/..", "", "a/b")) {
+            assertThrows(SecurityException::class.java) { SuperRunnerPaths.policyFile(root, bad) }
+        }
+    }
+
+    @Test
+    fun noteFolderStaysBelowNote() {
+        File(root, "Note/Work").mkdirs()
+        assertEquals(File(root.canonicalFile, "Note/Work"), SuperRunnerPaths.noteFolder(root, "Note/Work"))
+        for (bad in listOf("Note/../EXPORT", "EXPORT", "/Note", "Note//Work", "Note/./Work", "")) {
+            assertThrows(SecurityException::class.java) { SuperRunnerPaths.noteFolder(root, bad) }
+        }
+    }
 }

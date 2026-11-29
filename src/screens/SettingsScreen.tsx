@@ -1,14 +1,20 @@
 /**
- * Settings: for now the debug switch "Trace every sn call" and the fixed time limit, explained.
- * Saved to EXPORT/SuperRunner/settings.json (runner/settingsStore.ts).
+ * Settings: what scripts may do (the runner policy, design-runner-policy.md §6), the debug switch
+ * "Trace every sn call", and the fixed time limit, explained. The policy is saved in the plugin's
+ * private folder, the rest in EXPORT/SuperRunner/settings.json (runner/settingsStore.ts).
  */
 import React, {useEffect, useState} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
+import PillButton from '../ui/PillButton';
 import StatusLine from '../ui/StatusLine';
-import {FONT, SPACING} from '../ui/theme';
+import {FONT, SPACING, useThemeColors} from '../ui/theme';
+import {policyFromPlaces, policyPlaces} from '../domain/policy';
+import {describePlaces} from '../domain/rights';
 import {formatDuration, SCRIPT_BUDGET_MS} from '../runner/scriptClock';
 import {getSettings, getSettingsProblem, subscribeSettings, updateSettings} from '../runner/settingsStore';
+import {getPolicy, getPolicyProblem, savePolicy, subscribePolicy} from '../runner/policyStore';
 import {requestEinkRefresh} from '../utils/screenRefresh';
+import PolicyEditPane, {PolicySlot, slotPlaces} from './PolicyEditPane';
 
 function Switch({on}: {on: boolean}): React.JSX.Element {
   return (
@@ -18,24 +24,88 @@ function Switch({on}: {on: boolean}): React.JSX.Element {
   );
 }
 
+const SLOTS: Array<{slot: PolicySlot; label: string}> = [
+  {slot: 'read', label: 'Read'},
+  {slot: 'change:rect', label: 'Add rectangles'},
+  {slot: 'change:keywords', label: 'Change keywords'},
+  {slot: 'delete:keywords', label: 'Delete keywords'},
+];
+
 export default function SettingsScreen(): React.JSX.Element {
+  const {textColor, borderColor} = useThemeColors();
   const [, setTick] = useState(0);
-  useEffect(
-    () =>
-      subscribeSettings(() => {
-        setTick(t => t + 1);
-        requestEinkRefresh();
-      }),
-    [],
-  );
+  const [editing, setEditing] = useState<PolicySlot | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  useEffect(() => {
+    const kick = () => {
+      setTick(t => t + 1);
+      requestEinkRefresh();
+    };
+    const a = subscribeSettings(kick);
+    const b = subscribePolicy(kick);
+    return () => {
+      a();
+      b();
+    };
+  }, []);
+
+  if (editing) {
+    return (
+      <PolicyEditPane
+        slot={editing}
+        onClose={() => {
+          setEditing(null);
+          requestEinkRefresh();
+        }}
+      />
+    );
+  }
+
   const settings = getSettings();
   const problem = getSettingsProblem();
+  const policy = getPolicy();
+  const policyProblem = getPolicyProblem();
+  const outputAll = policy.output.some(o => o.kind === 'all');
+
+  const toggleOutput = async () => {
+    const per = policyPlaces(policy);
+    const r = await savePolicy(policyFromPlaces(policy.read, per.change, per.delete, !outputAll));
+    setMessage(r.ok ? null : r.message);
+  };
 
   return (
     <View style={styles.root}>
+      <Text style={styles.section}>What scripts may do</Text>
+      <Text style={styles.caption}>
+        A script runs only if everything its header declares fits in here, and it gets only what it declares.
+      </Text>
+      {SLOTS.map(({slot, label}) => {
+        const places = slotPlaces(slot);
+        return (
+          <View key={slot} style={[styles.row, {borderColor}]}>
+            <Text style={styles.rowLabel}>{label}</Text>
+            <Text style={[styles.rowValue, places.length === 0 && styles.muted]} numberOfLines={2}>
+              {places.length ? describePlaces(places) : 'nowhere'}
+            </Text>
+            <PillButton label="Edit" onPress={() => setEditing(slot)} textColor={textColor} borderColor={borderColor} />
+          </View>
+        );
+      })}
+      <Pressable style={[styles.row, {borderColor}]} onPress={() => {
+        toggleOutput().catch(() => undefined);
+      }} accessibilityRole="switch" accessibilityState={{checked: outputAll}}>
+        <Text style={styles.rowLabel}>Write files</Text>
+        <Text style={styles.rowValue} numberOfLines={2}>
+          its own folder in EXPORT/SuperRunner/Outputs{outputAll ? ', and any other folder there a script names' : ''}
+        </Text>
+        <Switch on={outputAll} />
+      </Pressable>
+      {policyProblem ? <StatusLine text={policyProblem} strong /> : null}
+      {message ? <StatusLine text={message} strong /> : null}
+
       <Text style={styles.section}>Run log</Text>
       <Pressable
-        style={styles.row}
+        style={[styles.row, {borderColor}]}
         accessibilityRole="switch"
         accessibilityState={{checked: settings.traceSnCalls}}
         onPress={() => {
@@ -52,26 +122,28 @@ export default function SettingsScreen(): React.JSX.Element {
       </Pressable>
 
       <Text style={styles.section}>Time limit</Text>
-      <View style={styles.row}>
+      <View style={[styles.row, {borderColor}]}>
         <View style={styles.rowText}>
           <Text style={styles.label}>Scripts stop after {formatDuration(SCRIPT_BUDGET_MS).replace(/:00$/, '')} minutes of their own time</Text>
           <Text style={styles.caption}>
-            Reading the note for a script doesn't count, so a long note is fine; loops and waits do. Cancel stops a script any
+            Reading notes for a script doesn't count, so long notes are fine; loops and waits do. Cancel stops a script any
             time. Not adjustable yet.
           </Text>
         </View>
       </View>
 
-      <Text style={styles.footnote}>Saved in EXPORT/SuperRunner/settings.json.</Text>
       {problem ? <StatusLine text={problem} strong /> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: {flex: 1, padding: SPACING.xl, maxWidth: 820},
+  root: {flex: 1, padding: SPACING.xl, maxWidth: 900},
   section: {fontSize: FONT.small, fontWeight: '700', color: '#666666', marginTop: SPACING.lg, marginBottom: SPACING.xs},
-  row: {flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: '#000000', paddingVertical: SPACING.md},
+  row: {flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, paddingVertical: SPACING.sm, minHeight: 52},
+  rowLabel: {width: 190, fontSize: FONT.medium, color: '#000000'},
+  rowValue: {flex: 1, fontSize: FONT.small, color: '#000000', marginRight: SPACING.md},
+  muted: {color: '#888888'},
   rowText: {flex: 1, marginRight: SPACING.md},
   label: {fontSize: FONT.medium, color: '#000000'},
   caption: {fontSize: FONT.small, color: '#666666', marginTop: 4, lineHeight: 20},
@@ -79,5 +151,4 @@ const styles = StyleSheet.create({
   switchOn: {backgroundColor: '#000000'},
   switchText: {fontSize: FONT.small, fontWeight: '700', color: '#000000'},
   switchTextOn: {color: '#ffffff'},
-  footnote: {fontSize: FONT.small, color: '#666666', marginTop: SPACING.lg},
 });

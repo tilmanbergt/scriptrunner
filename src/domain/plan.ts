@@ -71,10 +71,13 @@ export function rectProblem(rect: unknown, size: PageSize): string | null {
   return null;
 }
 
-/** Why `page` isn't a page of a note with `pageCount` pages, or null. */
+/**
+ * Why `page` isn't a page of a note with `pageCount` pages, or null. `page` is a script page: scripts
+ * count from 1, as the device shows pages (technical-design-0.2.md D1).
+ */
 export function pageProblem(page: unknown, pageCount: number): string | null {
   if (typeof page !== 'number' || !Number.isInteger(page)) {return `page must be a whole number, got ${String(page)}`;}
-  if (page < 0 || page >= pageCount) {return `page ${page} doesn't exist: pages are 0 to ${pageCount - 1}`;}
+  if (page < 1 || page > pageCount) {return `page ${page} doesn't exist: pages are 1 to ${pageCount}`;}
   return null;
 }
 

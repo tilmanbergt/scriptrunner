@@ -1,7 +1,8 @@
 import {describeChange, fingerprintChange, pageProblem, plannedPages, rectProblem, sameFingerprint} from '../../src/domain/plan';
 import {parseSettings, serializeSettings} from '../../src/domain/settings';
 import {formatDuration, ScriptClock} from '../../src/runner/scriptClock';
-import {changeProblem, MVP_SCOPE, readProblem, resolveScope} from '../../src/domain/scope';
+import {changeProblem, readProblem, resolveScope} from '../../src/domain/scope';
+import {defaultRights} from '../../src/domain/rights';
 import {fallbackName, parseScriptHeader, SCRIPT_NAME} from '../../src/domain/scriptHeader';
 import {formatRunLogLine, RUN_LOG_FILE_NAME, runLogFileName, scriptSlug} from '../../src/domain/runLogFormat';
 import {sha256Hex} from '../../src/domain/sha256';
@@ -16,10 +17,11 @@ describe('plan', () => {
     expect(rectProblem({x: 0, y: 0, w: 0, h: 10}, PAGE)).toMatch(/positive/);
     expect(rectProblem(null, PAGE)).toMatch(/object/);
   });
-  test('pages are 0-based and must exist', () => {
-    expect(pageProblem(0, 8)).toBeNull();
-    expect(pageProblem(7, 8)).toBeNull();
-    expect(pageProblem(8, 8)).toMatch(/pages are 0 to 7/);
+  test('script pages count from 1 and must exist (G1)', () => {
+    expect(pageProblem(1, 8)).toBeNull();
+    expect(pageProblem(8, 8)).toBeNull();
+    expect(pageProblem(0, 8)).toMatch(/pages are 1 to 8/);
+    expect(pageProblem(9, 8)).toMatch(/pages are 1 to 8/);
     expect(pageProblem(1.5, 8)).toMatch(/whole number/);
   });
   test('describeChange and fingerprints', () => {
@@ -44,18 +46,22 @@ describe('plan', () => {
   });
 });
 
-describe('scope (MVP: read and add on the bound note only)', () => {
-  const rs = resolveScope(MVP_SCOPE, '/n/A.note', 8);
-  test('reads', () => {
-    expect(readProblem(rs, '/n/A.note', 0)).toBeNull();
-    expect(readProblem(rs, '/n/B.note', 0)).toMatch(/may not read/);
-    expect(readProblem(rs, '/n/A.note', 8)).toMatch(/doesn't exist/);
+describe('scope: exactly what the script declared', () => {
+  const NOTE = '/storage/emulated/0/Note/Work/A.note';
+  const rect = {id: 1, kind: 'addRect' as const, page: 0, rect: {x: 1, y: 1, w: 1, h: 1}, checked: true};
+  test('no rights lines: read the current note only', () => {
+    const rs = resolveScope(defaultRights(), NOTE, 8);
+    expect(readProblem(rs, NOTE, 0)).toBeNull();
+    expect(readProblem(rs, '/storage/emulated/0/Note/Work/B.note', 0)).toMatch(/may not read/);
+    expect(readProblem(rs, NOTE, 8)).toMatch(/page 9 doesn't exist: pages are 1 to 8/);
+    expect(changeProblem(rs, NOTE, rect)).toMatch(/may not add rectangles \(add \/\/ @change rect/);
   });
-  test('changes', () => {
-    const c = {id: 1, kind: 'addRect' as const, page: 0, rect: {x: 1, y: 1, w: 1, h: 1}, checked: true};
-    expect(changeProblem(rs, '/n/A.note', c)).toBeNull();
-    expect(changeProblem(rs, '/n/B.note', c)).toMatch(/may not change/);
-    expect(changeProblem(resolveScope({...MVP_SCOPE, add: 'none'}, '/n/A.note', 8), '/n/A.note', c)).toMatch(/may not add/);
+  test('@change rect: add rectangles to the current note only', () => {
+    const r = defaultRights();
+    r.change.push({kinds: ['rect'], places: [{kind: 'current'}]});
+    const rs = resolveScope(r, NOTE, 8);
+    expect(changeProblem(rs, NOTE, rect)).toBeNull();
+    expect(changeProblem(rs, '/storage/emulated/0/Note/Work/B.note', rect)).toMatch(/may not add rectangles in Note\/Work\/B.note/);
   });
 });
 

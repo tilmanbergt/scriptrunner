@@ -1,6 +1,6 @@
 /**
- * One run from tap to result (docs/dev/history/technical-design-mvp.md §3.3): gate R, load the
- * script, execute it with `sn`, keep the log and the plan; then review (check/uncheck), and Apply
+ * One run from tap to result (docs/dev/history/technical-design-mvp.md §3.3): gate R (which also
+ * reads the script and checks its rights against the runner policy), execute it with `sn`, keep the log and the plan; then review (check/uncheck), and Apply
  * through gate W and the apply engine, or Discard. Module-level state with listeners, so the run
  * survives closing and reopening the plugin view (the JS process stays).
  */
@@ -9,7 +9,6 @@ import {ResolvedScope} from '../domain/scope';
 import {sha256Hex} from '../domain/sha256';
 import {displayPath, fileName} from '../supernote/devicePaths';
 import {jumpToPage, readElements} from '../supernote/noteFileApi';
-import {readScript} from '../supernote/superRunnerFile';
 import {getPhase, setPhase} from '../supernote/writeLock';
 import {errorMessage} from '../utils/errorMessage';
 import {logError} from '../utils/log';
@@ -32,6 +31,8 @@ export interface RunState {
   log: RunLog;
   /** Refusal or failure in one sentence, for the screen. */
   message: string | null;
+  /** Why gate R refused, when it did ('policy': the script needs more than the policy allows). */
+  refusal: string | null;
   failure: ScriptFailure | null;
   ms: number | null;
   plan: Plan | null;
@@ -116,6 +117,7 @@ export async function startRun(scriptName: string, options: {budgetMs?: number} 
     startedAt,
     log: runLog,
     message: null,
+    refusal: null,
     failure: null,
     ms: null,
     plan: null,
@@ -134,25 +136,21 @@ export async function startRun(scriptName: string, options: {budgetMs?: number} 
   const gate = await gateRun(scriptName);
   if (!gate.ok) {
     runLog.add('error', gate.message);
-    update({status: 'refused', message: gate.message});
-    // Refused before reading anything: no log file (S1 in the design's test scenarios).
+    update({status: 'refused', message: gate.message, refusal: gate.reason});
+    // Refused before any script code ran: no log file (S1; policy P2).
     return;
   }
 
-  let source: string;
-  try {
-    source = await readScript(scriptName);
-  } catch (e) {
-    const message = `Couldn't read ${scriptName}: ${errorMessage(e)}`;
-    runLog.add('error', message);
-    setPhase('idle');
-    update({status: 'failed', message, logWritable: gate.logWritable});
-    await runLog.flush();
-    return;
-  }
-
+  const source = gate.source;
   const scriptHash = sha256Hex(source);
-  runLog.setHeader({script: scriptName, scriptHash, note: displayPath(gate.note), fingerprint: gate.fingerprint});
+  runLog.setHeader({
+    script: scriptName,
+    scriptHash,
+    note: displayPath(gate.note),
+    fingerprint: gate.fingerprint,
+    policy: gate.policyLine,
+    declared: gate.declaredLine,
+  });
   runLog.add('start', `${fileName(gate.note)} · page ${gate.startPage + 1} of ${gate.fingerprint.pageCount}${traced ? ' · tracing sn calls' : ''}`);
   const clock = new ScriptClock(Date.now, options.budgetMs);
   const recorder = new PlanRecorder(gate.scope, () => gate.pageSize);

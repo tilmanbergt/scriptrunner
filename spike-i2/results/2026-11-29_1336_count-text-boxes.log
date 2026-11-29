@@ -1,0 +1,7 @@
+# SuperRunner run log
+script: count-text-boxes.js (sha256 63fe270bc551…)  note: Note/2 Areas/Supernote Plugins/Superrunner Test.note
+fingerprint: mtime 1795955771000 size 547178 pages 4
+13:36:15 start Superrunner Test.note · page 2 of 4
+13:36:16 0 text boxes in 4 pages
+13:36:16 no changes proposed
+13:36:16 end 0.4 s

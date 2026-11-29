@@ -1,0 +1,72 @@
+13:56:40 requestPermission WRITE => 2
+13:56:40 open note /storage/emulated/0/Note/2 Areas/Supernote Plugins/SR-Open.note · getCurrentPageNum=0 (0-based, MVP) · pages=2
+13:56:41 saveCurrentNote => {"result":true,"success":true}
+13:56:41 I0-1 getKeyWords raw => {"result":[{"index":1,"page":1,"keyword":"SR2"}],"success":true}
+13:56:41 I0-1 RESULT keyword "SR2" (made on page 2) has page=1 → KeyWord.page is 0-based (page 2 → 1); index=1
+13:56:41 getTitles (35 ms) => {"result":[],"success":true}
+13:56:41 searchFiveStars (29 ms) => {"result":[],"success":true}
+13:56:41 I0-9 getElementCounts(page 0) (43 ms) => {"result":0,"success":true}
+13:56:41 I0-9 getElementCounts for all 2 pages: 82 ms
+13:56:41 I0-9 compare: getElements(page 0) 0 elements in 37 ms
+13:56:41 I0-5 PluginManager.getPluginDirPath => /data/user/0/com.ratta.supernote.pluginhost/files/plugins/kyodba18mugswzi9
+13:56:42 I0-5 Kotlin folders => {"packageName":"com.superrunneri0","jsPluginDir":{"writeRead":"ok","path":"/data/user/0/com.ratta.supernote.pluginhost/files/plugins/kyodba18mugswzi9"},"dataDir":{"writeRead":"ok","path":"/data/user/0/com.ratta.supernote.pluginhost"},"noBackupFilesDir":{"writeRead":"ok","path":"/data/user/0/com.ratta.supernote.pluginhost/no_backup"},"externalFilesDir":{"writeRead":"failed: /storage/emulated/0/Android/data/com.ratta.supernote.pluginhost/files/superrunner-i0-probe.txt (Permission denied)","path":"/storage/emulated/0/Android/data/com.ratta.supernote.pluginhost/files"},"filesDir":{"writeRead":"ok","path":"/data/user/0/com.ratta.supernote.pluginhost/files"}}
+13:56:42 1 Read done.
+13:56:50 === 2 Write keywords into the OPEN note (I0-2) ===
+13:56:50 saveCurrentNote => {"result":true,"success":true}
+13:56:50 before: "SR2" page=1 index=1
+13:56:50 insertKeyWord(path, page=0, "SR-IDX-A") => {"result":true,"success":true}
+13:56:50 insertKeyWord(path, page=0, "SR-IDX-B") => {"result":true,"success":true}
+13:56:50 after (file read): "SR-IDX-A" page=0 index=1 | "SR-IDX-B" page=0 index=2 | "SR2" page=1 index=1
+13:56:50 2 NOW: close the spike. Open this note's keyword list. Are SR-IDX-A and SR-IDX-B there, and on which page (you are on page 1)? Reopen the spike and tap "seen" / "not seen" (+ say the page in chat).
+13:56:50 2 THEN: if not seen, tap "reloadFile", close, look again, reopen, tap "seen" / "not seen" and whether the page jumped.
+13:56:50 2 THEN: write a short stroke on the page, close the note, open it again, open the spike, tap "kept after save" or "lost after save".
+13:57:25 OBSERVED after "2 Write open note": seen
+13:58:04 === 3 deleteKeyWord: index semantics (I0-1), FILE:DELETE (I0-3), rename of a lasso keyword ===
+13:58:04 saveCurrentNote => {"result":true,"success":true}
+13:58:04 before: "SR-IDX-A" page=0 index=1 | "SR-IDX-B" page=0 index=2 | "SR2" page=1 index=1
+13:58:04 hasPermission DELETE => 0 (FILE:DELETE declared in PluginConfig, not asked yet)
+13:58:04 I0-3 without asking DELETE: deleteKeyWord(path, page=0, index=1) => {"result":true,"success":true}
+13:58:04 after: "SR-IDX-B" page=0 index=1 | "SR2" page=1 index=1
+13:58:04 I0-1 RESULT index 1 deleted SR-IDX-A (the index from getKeyWords is right as given)
+13:58:05 rename: insertKeyWord(page=1, "SR2-renamed") => {"result":true,"success":true}
+13:58:05 rename: deleteKeyWord(page=1, index=2) => {"result":true,"success":true}
+13:58:05 after rename: "SR-IDX-B" page=0 index=1 | "SR2-renamed" page=1 index=1
+13:58:05 3 NOW: close the spike, open the keyword list. Does "SR2-renamed" show the lasso picture the old "SR2" had? Reopen, tap "picture kept" / "picture lost".
+13:59:27 OBSERVED after "3 Delete": seen
+13:59:51 === 4 Keyword into a CLOSED note (I0-4) ===
+13:59:54 /storage/emulated/0/Note/2 Areas/Supernote Plugins/SR-Closed.note · 2 pages
+13:59:54 before: (none)
+13:59:54 insertKeyWord(path, page=1, "SR-CLOSED-1359") => {"result":true,"success":true}
+13:59:54 after (file read right away): "SR-CLOSED-1359" page=1 index=1
+13:59:54 4 NOW: tap "5 openFile" (opens SR-Closed.note on page 2), or open it yourself. Is "SR-CLOSED-1359" in its keyword list, on page 1 or page 2? Tap "seen" / "not seen" there (+ the page in chat).
+14:00:03 === 5 openFile (I0-6) ===
+14:00:03 openFile(SR-Closed.note, page index 1) => {"result":true,"success":true}
+14:00:03 5 Closing the plugin view in 0.5 s. Which note and which page are on screen? Open the spike there and tap "opened at p. 2" / "other page" / "not opened".
+14:00:35 OBSERVED after "5 openFile": opened at p. 2
+14:01:10 OBSERVED after "5 openFile": seen
+14:01:30 === 6 Folder timing over Note/ (I0-7) and copying the largest note (I0-10), up to 200 notes ===
+14:01:31 I0-7 listNotes(Note, recursive): 626 notes in 439 folders, 644 ms
+14:01:33 … 20 of 200 notes, 1945 ms
+14:01:35 … 40 of 200 notes, 4454 ms
+14:01:38 … 60 of 200 notes, 7036 ms
+14:01:40 … 80 of 200 notes, 9346 ms
+14:01:42 … 100 of 200 notes, 11110 ms
+14:01:44 … 120 of 200 notes, 12941 ms
+14:01:46 … 140 of 200 notes, 14773 ms
+14:01:48 … 160 of 200 notes, 16803 ms
+14:01:50 … 180 of 200 notes, 19237 ms
+14:01:55 … 200 of 200 notes, 24076 ms
+14:01:55 I0-7 RESULT 200 notes, 1938 pages, 373 keywords, 471 titles, 0 failed, total 24180 ms
+14:01:55 I0-7   getNoteTotalPageNum: avg 21 ms, max 76 ms, sum 4194 ms
+14:01:55 I0-7   getKeyWords: avg 39 ms, max 680 ms, sum 7812 ms
+14:01:55 I0-7   getTitles: avg 24 ms, max 66 ms, sum 4776 ms
+14:01:55 I0-7   searchFiveStars: avg 31 ms, max 354 ms, sum 6266 ms
+14:02:02 I0-10 copy largest note (194.1 MB, /storage/emulated/0/Note/4 Archive/2025/Daily Notes, Meetings, Reflections/meetings & conversations Q1 2025.note) => 6752 ms, same size: true, free space 2.5 GB
+14:02:02 I0-10 cleanup => false
+14:02:38 === 7 //# sourceURL in Hermes stack frames (I0-8) ===
+14:02:38 I0-8 [sourceURL] stack (expect library line 2, script line 3): Error: lib boom /     at inner (sr-library-std.js:2:29) /     at anonymous (sr-script-script.js:3:17) /     at Z (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/kyodba18mugswzi9/SuperRunnerI0.bundle:536:13366) /     at ?anon_0_ (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/kyodba18mugswzi9/SuperRunnerI0.bundle:536:15735)
+14:02:38 I0-8 [plain] stack (expect library line 2, script line 3): Error: lib boom /     at inner (:2:29) /     at anonymous (:3:17) /     at Z (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/kyodba18mugswzi9/SuperRunnerI0.bundle:536:13366) /     at ?anon_0_ (/data/user/0/com.ratta.supernote.pluginhost/files/plugins/kyodba18mugswzi9/SuperRunnerI0.bundle:536:15735)
+14:02:51 === Cleanup: removes keywords starting with "SR-" and "SR2-renamed" from both test notes ===
+14:02:51 delete "SR-CLOSED-1359" p=1 i=1 => {"result":true,"success":true}
+14:02:51 /storage/emulated/0/Note/2 Areas/Supernote Plugins/SR-Closed.note: (none)
+14:02:51 /storage/emulated/0/Note/2 Areas/Supernote Plugins/SR-Closed.note: (none)

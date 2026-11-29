@@ -15,6 +15,7 @@ import SettingsScreen from './src/screens/SettingsScreen';
 import {FILE_READ_PERMISSION, FILE_WRITE_PERMISSION, hasPluginPermission} from './src/supernote/pluginPermissions';
 import {getRunState, isRunning, needsAttention, startRun, subscribeRun} from './src/runner/runController';
 import {loadSettings} from './src/runner/settingsStore';
+import {loadPolicy} from './src/runner/policyStore';
 import {subscribePhase} from './src/supernote/writeLock';
 import {COLORS} from './src/ui/theme';
 
@@ -28,6 +29,7 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     let alive = true;
+    loadPolicy().catch(() => undefined);
     (async () => {
       const read = await hasPluginPermission(FILE_READ_PERMISSION);
       const write = await hasPluginPermission(FILE_WRITE_PERMISSION);
@@ -76,9 +78,9 @@ function App(): React.JSX.Element {
             lastRunBadge={badge}
           />
           {tab === 'scripts' ? (
-            <ScriptsScreen onRun={run} lastRuns={lastRuns} running={isRunning()} />
+            <ScriptsScreen onRun={run} lastRuns={lastRuns} running={isRunning()} onOpenSettings={() => setTab('settings')} />
           ) : tab === 'lastRun' ? (
-            <LastRunScreen onRunAgain={run} onDone={() => setTab('scripts')} onShowNote={closeView} />
+            <LastRunScreen onRunAgain={run} onDone={() => setTab('scripts')} onShowNote={closeView} onOpenSettings={() => setTab('settings')} />
           ) : tab === 'settings' ? (
             <SettingsScreen />
           ) : (
