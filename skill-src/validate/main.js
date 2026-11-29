@@ -55,6 +55,17 @@ function validate(source) {
     const re = new RegExp(`\\.\\s*${name}(?![\\w$])|\\[\\s*(['"\`])${name}\\1\\s*\\]`, 'g');
     for (const m of code.matchAll(re)) errors.push(isolation(m.index, memberProblem(name)));
   }
+  // Syntax the Supernote's engine doesn't take (src/domain/engineRules.ts); SuperRunner refuses it too.
+  const engine = [
+    [/\bclass\b(\s+[A-Za-z_$][\w$]*)?(\s+extends\b[^{]*)?\s*\{/g, ENGINE_SYNTAX_MESSAGES.class],
+    [/\*\*/g, ENGINE_SYNTAX_MESSAGES.exponent],
+    [/(\|\||&&|\?\?)=/g, ENGINE_SYNTAX_MESSAGES.logicalAssign],
+    [/\b\d[\d_]*_\d/g, ENGINE_SYNTAX_MESSAGES.numericSeparator],
+    [/\(\?<[A-Za-z_$]|\\k</g, ENGINE_SYNTAX_MESSAGES.namedGroup],
+  ];
+  for (const [re, message] of engine) {
+    for (const m of words.matchAll(re)) errors.push(`line ${lineOf(source, m.index)}: ${message}`);
+  }
   for (const g of FORBIDDEN_GLOBALS) {
     const re = new RegExp(`(^|[^.\\w$])${g}\\s*[(.\\[]`, 'g');
     for (const m of code.matchAll(re)) errors.push(`line ${lineOf(source, m.index + m[1].length)}: ${g} isn't available in SuperRunner scripts`);

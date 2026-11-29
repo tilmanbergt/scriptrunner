@@ -137,6 +137,27 @@ export function libraryFrameOf(error: unknown): Frame | null {
 }
 
 /**
+ * Settings → Check the script engine (design-script-isolation.md §11): compiles one of SuperRunner's own
+ * fixed snippets (domain/engineRules.ts ENGINE_FEATURES) as strict code, and runs it only when asked.
+ * Never called with script text.
+ */
+export function tryEngineSnippet(source: string, run: boolean): {ok: true; value?: string} | {ok: false; error: string} {
+  let fn: () => unknown;
+  try {
+    // eslint-disable-next-line no-new-func
+    fn = new Function(`"use strict";\n${source}`) as () => unknown;
+  } catch (e) {
+    return {ok: false, error: String((e as Error)?.message ?? e)};
+  }
+  if (!run) {return {ok: true};}
+  try {
+    return {ok: true, value: String(fn())};
+  } catch (e) {
+    return {ok: false, error: String((e as Error)?.message ?? e)};
+  }
+}
+
+/**
  * The engine's compile error as script text: Hermes reports "<body line>:<column>:<message>" (S0 §10,
  * the class refusal of the isolation device test); that becomes "line <script line>: <message>".
  */

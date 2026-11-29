@@ -30,3 +30,8 @@
   `self` or `window` yourself is fine; the global of that name isn't.
 - **No classes.** The Supernote's script engine refuses `class` (like async methods); SuperRunner says so
   with the line. Use functions that return plain objects.
+- **`let` in loops.** Hermes lists block scoping as unfinished. Don't rely on each loop pass having its
+  own `let` variable when you create functions inside a loop (`for (let i …) fns.push(() => i)`): pass
+  the value as an argument or use `array.map` instead.
+- **Newer syntax** (`**`, `??=`, `1_000`, named regex groups) is refused with the line; see the engine
+  section in api.md.

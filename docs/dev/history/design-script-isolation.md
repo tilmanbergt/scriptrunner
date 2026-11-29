@@ -480,3 +480,51 @@ then, so U8 doesn't apply yet), X4 policy guard (needs the X0-4 spike: can the p
 a dialog), X0-7 (`ses` on Hermes). Open after the device test: whether Hermes' bundle contains native
 async functions whose constructor the runtime compiler can't reach (probe 4 and the self-check tell).
 
+
+**Device finding (2026-11-29, probe 4):** Hermes' runtime compiler refuses `class` ("22:49:invalid statement
+encountered" for a class on script line 21), so the whole probe didn't compile. The transform now refuses
+classes with the line ("classes aren't supported on the Supernote; use functions and plain objects instead"),
+`execute.ts` `compileErrorOf` turns the engine's "<body line>:<column>:" into "line <script line>:", probe 4
+uses no class, and the skill no longer says classes are fine. Classes were never usable on the device; only
+Node accepted them in the tests.
+
+**Device result, probe 4 after the class fix (2026-11-29, A5 X):** all eight checks `ok`, so the self-check
+passed on the device (no "couldn't secure" refusal). Answers: X0-1 strict mode holds in a `new Function`
+body; X0-5 Hermes lets SuperRunner redefine `Function.prototype.constructor` and freeze the built-ins;
+X0-2 partly (overriding `toString`/`name` on own objects still works; full checklist pending); X0-3
+`Error.prepareStackTrace` is undefined (Hermes has no V8 CallSite API, so nothing to tame there; the
+property is refused statically and `Error` is frozen anyway), `Error.captureStackTrace` exists and only
+writes a `stack` text. Stack frames read `at ?anon_0_ (sr-script-script.js:27:31)` for script line 26:
+the sourceURL naming and the one-line offset hold, as in I0-8. The run took 0.4 s of script time for a
+tiny script, probably the one-time hardening on the first run of the process (to confirm: a second run
+should take ~0.0 s).
+
+## 11. Engine syntax rules and the engine check (2026-11-29)
+
+**Why.** Probe 4 showed that the device's Hermes refuses `class` at run time. Hermes' own feature page
+(github.com/facebook/hermes, `doc/Features.md`) is the only documented contract: supported are ES6 library
+functions, spread, arrow functions, BigInt, destructuring with rest, Promise, `for…of`, generators, Intl,
+object rest/spread, `?.`/`??`, Reflect/Proxy, template literals, TypedArrays; "planned" (not there yet) are
+`let`/`const` with the temporal dead zone, classes and method definitions, regex match indices and named
+groups; excluded are local `eval`, `with`, and every post-ES6 feature it doesn't list. The page describes
+Hermes' main branch, not the exact build in the plugin host, so it decides the rules and the device check
+confirms them.
+
+**Rules** (`domain/engineRules.ts`, applied in `scriptTransform.ts`, mirrored in the skill's `validate.js`
+and its API page): refused with the line and what to write instead: `class`, `**`/`**=`, `??=`/`||=`/`&&=`,
+numeric separators, named regex groups and `\k<…>`, regex flags `d` and `v`. Not refused although
+unlisted, because they are common and believed to work: `let`/`const`, object methods (probe 4 used one),
+default and rest parameters, computed keys, lookbehind, the `s` flag. The engine check reports on all of them.
+
+**Engine check.** Settings → Run log → **Check the script engine** compiles each entry of `ENGINE_FEATURES`
+with the runner's own `Function` (never script text; `execute.ts` `tryEngineSnippet`), runs the behaviour
+and library entries, and saves `EXPORT/SuperRunner/Logs/<date>_<time>_engine-check.log`: problems first
+(an allowed feature the device refuses, a behaviour that differs), then refused features the device
+takes after all (rules that could be relaxed). The engine comes with the plugin host, so the check is worth
+repeating after a firmware update.
+
+**`let` in loops.** If Hermes shares one `let` variable across loop passes, functions created in a loop
+see the last value. Probe 5 checks it as a script really runs (inside the generator rewrite), the engine
+check outside it. Until the result is in, the skill tells authors not to rely on it. If it fails, the
+transform can give each pass its own variable (a closure per pass); that changes behaviour silently and is
+decided with the result.

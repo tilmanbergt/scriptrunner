@@ -75,6 +75,8 @@ Details: [workflow and safety](#workflow-and-safety) · [pitfalls](#pitfalls).
   `__` names, `.constructor`, `.prototype`, `.__proto__`, writes to globals, `import()`, `with` and
   `debugger` are refused with the line; built-ins are frozen. `validate.js` checks the same.
 - A script that hasn't run in its current version is marked "new" in the Scripts tab.
+- `class`, `**`, `??=`/`||=`/`&&=`, `1_000`, named regex groups and the regex flags d/v are refused with
+  the line: the device's engine can't compile them. Settings → Check the script engine tests a device.
 - `class` is refused with the line: the device's engine can't compile it. A compile error the device
   reports names the script line.
 
@@ -142,6 +144,22 @@ or one of these properties: `.constructor`, `.prototype`, `.__proto__`, `.__defi
 global it didn't declare, `import()`, `with`, `debugger`. Most of these are ways around `sn`; the
 refusal then starts with "This script tries to get around SuperRunner's checks." (see
 [workflow-and-safety.md](workflow-and-safety.md)).
+
+## What the Supernote's engine takes
+
+Scripts are compiled on the device by Hermes, which supports less than modern JavaScript. SuperRunner
+refuses this syntax before a run, with the line:
+
+- classes aren't supported on the Supernote; use functions and plain objects instead
+- \*\* isn't supported on the Supernote; use Math.pow(a, b)
+- ||=, &&= and ??= aren't supported on the Supernote; write a = a ?? b (or || / &&)
+- numbers with \_ aren't supported on the Supernote; write 1000, not 1\_000
+- named groups (?<name>…) aren't supported on the Supernote; use a numbered group ( … ) and match[1]
+- the regular expression flag d (or v) isn't supported on the Supernote
+
+Fine: `let`/`const` (but see pitfalls.md about `let` in loops), arrow functions, generators, `async`/`await`
+(SuperRunner rewrites them), destructuring, spread, `?.`, `??`, template literals, getters, object methods,
+`Map`/`Set`, `BigInt`. Settings → Check the script engine shows what one particular device takes.
 ## Examples
 
 In `examples/`, each a working script:
@@ -356,6 +374,11 @@ when the run ends without an error. Good for indexes and lists the person wants 
   `self` or `window` yourself is fine; the global of that name isn't.
 - **No classes.** The Supernote's script engine refuses `class` (like async methods); SuperRunner says so
   with the line. Use functions that return plain objects.
+- **`let` in loops.** Hermes lists block scoping as unfinished. Don't rely on each loop pass having its
+  own `let` variable when you create functions inside a loop (`for (let i …) fns.push(() => i)`): pass
+  the value as an argument or use `array.map` instead.
+- **Newer syntax** (`**`, `??=`, `1_000`, named regex groups) is refused with the line; see the engine
+  section in api.md.
 
 
 ---

@@ -13,6 +13,7 @@ import {describePlaces} from '../domain/rights';
 import {BUDGET_MINUTES_MAX, BUDGET_MINUTES_MIN} from '../domain/settings';
 import {getSettings, getSettingsProblem, subscribeSettings, updateSettings} from '../runner/settingsStore';
 import {getPolicy, getPolicyProblem, savePolicy, subscribePolicy} from '../runner/policyStore';
+import {checkEngine} from '../runner/engineCheck';
 import {requestEinkRefresh} from '../utils/screenRefresh';
 import PolicyEditPane, {PolicySlot, slotPlaces} from './PolicyEditPane';
 
@@ -36,6 +37,7 @@ export default function SettingsScreen(): React.JSX.Element {
   const [, setTick] = useState(0);
   const [editing, setEditing] = useState<PolicySlot | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [engineMessage, setEngineMessage] = useState<string | null>(null);
   useEffect(() => {
     const kick = () => {
       setTick(t => t + 1);
@@ -120,6 +122,30 @@ export default function SettingsScreen(): React.JSX.Element {
         </View>
         <Switch on={settings.traceSnCalls} />
       </Pressable>
+
+      <View style={[styles.row, {borderColor}]}>
+        <View style={styles.rowText}>
+          <Text style={styles.label}>Check the script engine</Text>
+          <Text style={styles.caption}>
+            {engineMessage ??
+              'Tries which JavaScript features scripts can use on this Supernote and saves the result to EXPORT/SuperRunner/Logs. For reporting problems.'}
+          </Text>
+        </View>
+        <PillButton
+          label="Check"
+          onPress={() => {
+            checkEngine()
+              .then(r => {
+                const found = r.problems ? `${r.problems} problem${r.problems === 1 ? '' : 's'} found` : 'No problems found';
+                setEngineMessage(`${found}. ${r.saved ? `Saved to EXPORT/SuperRunner/Logs/${r.saved}.` : "Not saved: writing isn't allowed."}`);
+              })
+              .catch(e => setEngineMessage(`The check failed: ${String((e as Error)?.message ?? e)}`))
+              .finally(() => requestEinkRefresh());
+          }}
+          textColor={textColor}
+          borderColor={borderColor}
+        />
+      </View>
 
       <Text style={styles.section}>Time limit</Text>
       <View style={[styles.row, {borderColor}]}>

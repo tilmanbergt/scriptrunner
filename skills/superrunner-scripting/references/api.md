@@ -60,6 +60,22 @@ or one of these properties: `.constructor`, `.prototype`, `.__proto__`, `.__defi
 global it didn't declare, `import()`, `with`, `debugger`. Most of these are ways around `sn`; the
 refusal then starts with "This script tries to get around SuperRunner's checks." (see
 [workflow-and-safety.md](workflow-and-safety.md)).
+
+## What the Supernote's engine takes
+
+Scripts are compiled on the device by Hermes, which supports less than modern JavaScript. SuperRunner
+refuses this syntax before a run, with the line:
+
+- classes aren't supported on the Supernote; use functions and plain objects instead
+- \*\* isn't supported on the Supernote; use Math.pow(a, b)
+- ||=, &&= and ??= aren't supported on the Supernote; write a = a ?? b (or || / &&)
+- numbers with \_ aren't supported on the Supernote; write 1000, not 1\_000
+- named groups (?<name>…) aren't supported on the Supernote; use a numbered group ( … ) and match[1]
+- the regular expression flag d (or v) isn't supported on the Supernote
+
+Fine: `let`/`const` (but see pitfalls.md about `let` in loops), arrow functions, generators, `async`/`await`
+(SuperRunner rewrites them), destructuring, spread, `?.`, `??`, template literals, getters, object methods,
+`Map`/`Set`, `BigInt`. Settings → Check the script engine shows what one particular device takes.
 ## Examples
 
 In `examples/`, each a working script:

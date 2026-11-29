@@ -18,6 +18,10 @@ Copy `docs/dev/escape-probes/*.js` to `EXPORT/SuperRunner/Scripts/`, open a test
 | 7 | Edit Probe 4 (add a space), Reload | "new" again |
 | 8 | Any run log | Header has `isolation: checked` |
 
+| 9 | Run Probe 5 (`probe-5-let.js`) | Runs to the end; send the log. A `FAIL` on a `let` line means Hermes shares the loop variable (design §11) |
+| 10 | Settings → **Check the script engine** → **Check** | "No problems found" or a count; send `EXPORT/SuperRunner/Logs/<date>_<time>_engine-check.log` |
+| 11 | A script with `const a = 2 ** 3;` | "● error", "line 1: ** isn't supported on the Supernote; use Math.pow(a, b)" |
+
 If a run says "SuperRunner couldn't secure scripts on this device (…)", note the text in brackets: that is
 the self-check (X0-5) and decides how to go on.
 

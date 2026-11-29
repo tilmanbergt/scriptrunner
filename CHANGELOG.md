@@ -17,6 +17,10 @@
   built-ins are frozen and code built from text is refused; such a refusal can't be caught and keeps no
   plan. If the device's self-check fails, no script runs. Values passed to `sn` are read once. The run
   log says `isolation: checked`.
+- `**`, `??=`/`||=`/`&&=`, numeric separators (`1_000`), named regex groups and the regex flags d/v are
+  refused with the line and what to write instead (Hermes' feature page: not supported).
+- Settings → **Check the script engine**: tries which JavaScript features scripts can use on this
+  Supernote and saves the result to `EXPORT/SuperRunner/Logs/…_engine-check.log`.
 - `class` in a script is refused with its line (the device's engine can't compile it); a compile error
   from the device names the script line instead of a position in SuperRunner's wrapper.
 - Scripts that haven't run in their current version are marked **new**, with a hint to read what they

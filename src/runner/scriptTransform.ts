@@ -19,13 +19,15 @@
  *
  * Every insertion stays on its line, so script line N is line N + 1 of the returned body.
  * Refused with the script line: async methods, async generators, `for await`, a destructuring
- * pattern in `catch`, classes (Hermes' runtime compiler refuses them). Pure apart from acorn and magic-string.
+ * pattern in `catch`, and the syntax Hermes' runtime compiler refuses (domain/engineRules.ts: classes,
+ * `**`, `??=`/`||=`/`&&=`, `1_000`, named regex groups, regex flags d and v). Pure apart from acorn and magic-string.
  */
 import * as acorn from 'acorn';
 import * as walk from 'acorn-walk';
 import MagicString from 'magic-string';
 import {ISOLATION_PREFIX, SHADOWED_GLOBALS as ISOLATION_SHADOWED} from '../domain/isolationRules';
 import {checkIsolation} from './isolationCheck';
+import {ENGINE_SYNTAX_MESSAGES, hasNamedGroup, UNSUPPORTED_REGEX_FLAGS} from '../domain/engineRules';
 
 export class ScriptSyntaxError extends Error {
   readonly line: number;
@@ -108,10 +110,27 @@ export function transformScript(source: string): string {
   };
 
   walk.ancestor(ast, {
-    // Hermes' runtime compiler refuses class syntax ("invalid statement encountered", device test of
-    // design-script-isolation.md): say so with the line before anything runs.
+    // Syntax Hermes' runtime compiler doesn't take (domain/engineRules.ts): refused with the line and
+    // what to write instead, before anything runs, instead of the device's "invalid statement".
     Class(node: Node) {
-      fail(node, "classes aren't supported on the Supernote; use functions and plain objects instead");
+      fail(node, ENGINE_SYNTAX_MESSAGES.class);
+    },
+    BinaryExpression(node: Node) {
+      if (node.operator === '**') {fail(node, ENGINE_SYNTAX_MESSAGES.exponent);}
+    },
+    AssignmentExpression(node: Node) {
+      if (node.operator === '**=') {fail(node, ENGINE_SYNTAX_MESSAGES.exponent);}
+      if (node.operator === '||=' || node.operator === '&&=' || node.operator === '??=') {fail(node, ENGINE_SYNTAX_MESSAGES.logicalAssign);}
+    },
+    Literal(node: Node) {
+      if ((typeof node.value === 'number' || node.bigint !== undefined) && String(node.raw).includes('_')) {
+        fail(node, ENGINE_SYNTAX_MESSAGES.numericSeparator);
+      }
+      if (node.regex) {
+        if (hasNamedGroup(node.regex.pattern)) {fail(node, ENGINE_SYNTAX_MESSAGES.namedGroup);}
+        const flag = UNSUPPORTED_REGEX_FLAGS.find(f => String(node.regex.flags).includes(f));
+        if (flag) {fail(node, ENGINE_SYNTAX_MESSAGES.regexFlag(flag));}
+      }
     },
     ForOfStatement(node: Node) {
       if (node.await) {fail(node, '"for await" is not supported; use a normal loop with await inside');}
