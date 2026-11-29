@@ -33,6 +33,7 @@ The same pages are the plugin's help (**?**):
 - [Overview](docs/user/index.md)
 - [Getting started](docs/user/getting-started.md): install, folders, your first run
 - [Scripts and runs](docs/user/scripts-and-runs.md): running, reviewing, applying, results, files
+- [Scripts with settings (parameters)](docs/user/scripts-with-settings.md): Run…, filling in a script's settings (`// @param`), the Data folder
 - [Settings](docs/user/settings.md): what scripts may do, tracing, the time limit
 - [Writing scripts](docs/user/writing-scripts.md): the broad strokes, and writing scripts with an AI
 

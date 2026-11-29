@@ -23,6 +23,9 @@ for (let p = 1; p <= pageCount; p++) {
   `keywords()`, `titles()`, `stars()` and `elements(page)`. `sn.report.add(...)` adds a result row,
   `sn.out.write(...)` writes a file, `sn.plan....` proposes a change, `sn.log(...)` writes to the log.
 - `// @use std` adds SuperRunner's library of helpers, for example `find` for pages by keyword and date.
+- `// @param` lines ask the person for inputs before each run - a folder, a note, a file, a word, a number,
+  a switch - and the script reads them from `sn.params`. A picked folder can be what the script may read:
+  `// @read param:folder`. See [Scripts with settings (parameters)](scripts-with-settings.md).
 
 ## Write scripts with an AI
 

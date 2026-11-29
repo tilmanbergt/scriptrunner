@@ -1,7 +1,8 @@
-# Scripts with settings
+# Scripts with settings (parameters)
 
-Some scripts ask you for a few things before they run: a folder, a file, a word, a number, a switch. Such
-a script shows **Run…** instead of **Run**.
+Some scripts ask you for a few things before they run: a folder, a file, a word, a number, a switch.
+These inputs are the script's settings, also called parameters; the script declares them in its first
+lines with `// @param`. Such a script shows **Run…** instead of **Run**.
 
 ## Running it
 
@@ -25,6 +26,24 @@ A setting tagged **READ RIGHTS** or **CHANGE RIGHTS** decides what the script ma
 run: the folder you pick is the folder it may read. The box **Rights for this run** shows each right and
 which setting it comes from. It updates as you change the settings. The script still gets no more than
 [Settings](settings.md#what-scripts-may-do) allow; a folder always includes its subfolders.
+
+## Writing such a script
+
+One line per setting, in the script's first lines; the values arrive in `sn.params`:
+
+```js
+// @param folder  folder "Folder to search" default:current-folder
+// @param keyword text   "Keyword"
+// @param limit   number "At most this many results" default:50 min:1
+// @read  param:folder
+
+const { folder, keyword, limit } = sn.params;
+```
+
+Types: `text`, `number`, `bool`, `folder`, `note`, `file`. `param:folder` in `// @read` (or `@change … in`)
+makes the folder you pick the folder the script may read. The examples `find-keyword-pages-params.js`,
+`copy-keywords-params.js` and `standardize-keywords-params.js` show each type; the AI skill has the full
+grammar (see [Writing scripts](writing-scripts.md)).
 
 ## Your own data files
 
