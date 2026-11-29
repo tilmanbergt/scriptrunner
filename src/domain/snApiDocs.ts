@@ -26,7 +26,7 @@ export const SN_API: ApiEntry[] = [
     key: 'notes',
     signature: 'await sn.notes({folder, recursive = true})',
     returns: 'note handles, sorted by path',
-    text: '`.note` files in a folder, like "Note/Work" or "Document/Scans". The folder must be one the script may read; `current` doesn\'t cover folders. Page counts are read up front. At most 5 000 notes.',
+    text: '`.note` files in a folder, like "Note/Work" or "Document/Scans". The folder must be one the script may read; `current` doesn\'t cover folders. Page counts are read up front. Protected (encrypted) notes are left out and named in the log. At most 5 000 notes.',
     needs: '// @read folder:<folder> (or a @change/@delete line on that folder)',
   },
   {key: 'elements', signature: 'await sn.elements(page, {type})', returns: '[{kind, num, layer, rect, text}]', text: 'The same as sn.note().elements(page, {type}).'},

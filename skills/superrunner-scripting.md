@@ -69,6 +69,8 @@ Details: [workflow and safety](#workflow-and-safety) · [pitfalls](#pitfalls).
 - Results and outputs: `sn.report.add`, `sn.section`, `sn.count`, `sn.out.write`.
 - The bundled `std` library (`// @use std`).
 - Time limit adjustable in Settings (1-30 minutes).
+- Protected (encrypted) notes are left out of `sn.notes()` and never read or changed.
+- The description (`// @desc`, may take several lines) is shown in full above the script.
 
 
 ---
@@ -87,7 +89,7 @@ person reviews and applies. Pages count from 1. Anything not listed here doesn't
 |---|---|---|
 | `sn.version` | number | The script API level: 2 since SuperRunner 0.2.0 (pages count from 1). 0.1 scripts (level 1) counted pages from 0. |
 | `sn.note()` | note handle with .page | The open note, as a note handle (see below), plus `page`: the page that was open when the run started, from 1. |
-| `await sn.notes({folder, recursive = true})` | note handles, sorted by path | `.note` files in a folder, like "Note/Work" or "Document/Scans". The folder must be one the script may read; `current` doesn't cover folders. Page counts are read up front. At most 5 000 notes. Needs `// @read folder:<folder> (or a @change/@delete line on that folder)`. |
+| `await sn.notes({folder, recursive = true})` | note handles, sorted by path | `.note` files in a folder, like "Note/Work" or "Document/Scans". The folder must be one the script may read; `current` doesn't cover folders. Page counts are read up front. Protected (encrypted) notes are left out and named in the log. At most 5 000 notes. Needs `// @read folder:<folder> (or a @change/@delete line on that folder)`. |
 | `await sn.elements(page, {type})` | [{kind, num, layer, rect, text}] | The same as sn.note().elements(page, {type}). |
 | `sn.log(...values)` | nothing | A line in the run log (Last run → Log). Objects are shown as JSON, shortened. |
 | `sn.section(title)` | nothing | A heading in the Results tab and the run log; the rows and counts after it belong to it. |
@@ -162,7 +164,7 @@ The header is the `//` comment lines at the top of the script; the first other l
 | Line | Meaning |
 |---|---|
 | `// @name <text>` | Name in the Scripts tab (default: the file name) |
-| `// @desc <text>` | One line under the name |
+| `// @desc <text>` | What the script does, shown in full above the script; several `@desc` lines are joined |
 | `// @read <places>` | Notes the script may read (default: `current`) |
 | `// @change <kinds> [in <places>]` | What it may add or change, and where (default place: `current`) |
 | `// @delete <kinds> [in <places>]` | What it may delete, and where |
@@ -312,6 +314,8 @@ when the run ends without an error. Good for indexes and lists the person wants 
 - **Edited between Run and Apply.** If a note changes after the run (someone writes on it, or the keywords
   change), Apply is refused for safety: run the script again.
 - **Rectangles only on the open note**, and keyword changes only in places the header names.
+- **Protected notes.** Notes locked with a password are left out of `sn.notes()` (one log line names
+  them) and never read or changed. A script can't reach them; a run on a protected open note doesn't start.
 - **Output files** are written only if the run ends without an error.
 - **Keywords** have at most 43 characters and no line breaks; `std.kw.fit` shortens text to fit.
 
@@ -341,6 +345,8 @@ when the run ends without an error. Good for indexes and lists the person wants 
 | `Error in std, line 14, called from line 3: TypeError: find: 'folder' must be text …` | A wrong argument to a std function | Fix the call on the script line it names |
 | `The script uses the library "x", which SuperRunner doesn't have (it has: std).` | Unknown `@use` | Use std, or write the code in the script |
 | `The script took too long and was stopped.` | Over the time limit | Fewer elements() reads, less looping; or raise Settings → Time limit |
+| `info sn.notes: 2 protected notes left out (encrypted; …)` | Notes locked with a password were skipped | Nothing; tell the person those notes weren't included |
+| `This note is protected (encrypted): …` | The open note is locked with a password | Run on another note |
 | `TypeError: Cannot assign to read only property …` | Changing data `sn` returned | Copy it first |
 | `SuperRunner's settings changed since the plan was made: …` (at Apply) | The policy was narrowed after Run | Allow it again, or run again |
 | `… changed since the plan was made. Run the script again.` (at Apply) | The note was edited after Run | Run the script again |

@@ -54,7 +54,9 @@ export function parseScriptHeader(source: string): ScriptHeader {
       lines.push({key, value, line: i + 1});
     }
   }
-  return {name: fields.name || null, desc: fields.desc || null, fields, lines};
+  // A long description may take several `// @desc` lines; they read as one text.
+  const desc = lines.filter(l => l.key === 'desc' && l.value).map(l => l.value).join(' ');
+  return {name: fields.name || null, desc: desc || null, fields, lines};
 }
 
 export function headerList(h: ScriptHeader, key: string): HeaderLine[] {

@@ -135,6 +135,7 @@ export default function ScriptsScreen({onRun, lastRuns, running, onOpenSettings}
           <>
             <Text style={styles.title} numberOfLines={2}>{current.name}</Text>
             <Text style={styles.caption}>{current.file} · {sourceLines.length} lines</Text>
+            {current.desc ? <Text style={styles.desc}>{current.desc}</Text> : null}
             <View style={[styles.facts, {borderColor}]}>
               <Fact label="Runs on" value={note ? fileName(note) : 'no note open'} strong />
               {current.rights ? (
@@ -217,6 +218,7 @@ const styles = StyleSheet.create({
   fact: {flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4},
   factLabel: {fontSize: FONT.medium, color: '#000000'},
   factValue: {fontSize: FONT.medium, color: '#000000', flexShrink: 1, marginLeft: SPACING.base},
+  desc: {fontSize: FONT.medium, color: '#000000', marginTop: SPACING.sm, lineHeight: 26},
   rights: {fontSize: FONT.small, color: '#000000', paddingVertical: 4, lineHeight: 20},
   source: {flex: 1, minHeight: 120},
   code: {fontFamily: 'monospace', fontSize: 14, height: SOURCE_ROW_HEIGHT, color: '#000000'},

@@ -20,5 +20,7 @@
 - **Edited between Run and Apply.** If a note changes after the run (someone writes on it, or the keywords
   change), Apply is refused for safety: run the script again.
 - **Rectangles only on the open note**, and keyword changes only in places the header names.
+- **Protected notes.** Notes locked with a password are left out of `sn.notes()` (one log line names
+  them) and never read or changed. A script can't reach them; a run on a protected open note doesn't start.
 - **Output files** are written only if the run ends without an error.
 - **Keywords** have at most 43 characters and no line breaks; `std.kw.fit` shortens text to fit.

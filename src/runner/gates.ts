@@ -20,6 +20,7 @@ import {parseRights, parseScriptHeader, SCRIPT_NAME} from '../domain/scriptHeade
 import {fileName} from '../supernote/devicePaths';
 import {getCurrentFile, isNotePath} from '../supernote/hostContext';
 import {getPageCount, getPageSize, saveCurrentNote} from '../supernote/noteFileApi';
+import {isProtectedNoteError} from '../domain/protectedNotes';
 import {readElementCount, readKeywords} from '../supernote/keywordApi';
 import {ensureFileReadPermission, ensureFileWritePermission} from '../supernote/pluginPermissions';
 import {readScript, statNote} from '../supernote/superRunnerFile';
@@ -160,6 +161,9 @@ export async function gateRun(scriptName: string): Promise<RunGranted | GateRefu
       declaredLine: rightsLogLine(parsed.rights),
     };
   } catch (e) {
+    if (isProtectedNoteError(e)) {
+      return {ok: false, reason: 'host', message: "This note is protected (encrypted): SuperRunner doesn't read or change protected notes."};
+    }
     return {ok: false, reason: 'host', message: `Couldn't start: ${errorMessage(e)}`};
   }
 }
@@ -207,7 +211,13 @@ export async function gateApply(plan: Plan, scope: ResolvedScope, options: {remo
     const changed: string[] = [];
     for (const [note, notePages] of pages) {
       const before = plan.fingerprints[note];
-      const now = await noteFingerprint(note, notePages);
+      let now;
+      try {
+        now = await noteFingerprint(note, notePages);
+      } catch (e) {
+        if (!isProtectedNoteError(e)) {throw e;}
+        return {ok: false, plan: 'drop', reason: 'changed', message: `${fileName(note)} is protected (encrypted) now. Nothing was applied.`};
+      }
       const what = before ? fingerprintChange(before, now) : 'no fingerprint';
       if (what) {changed.push(`${fileName(note)} (${what})`);}
     }

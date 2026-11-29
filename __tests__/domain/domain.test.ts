@@ -160,3 +160,9 @@ describe('script clock', () => {
     expect(formatDuration(247_000)).toBe('4:07');
   });
 });
+
+test('several @desc lines are one description', () => {
+  const {parseScriptHeader} = require('../../src/domain/scriptHeader');
+  expect(parseScriptHeader('// @name X\n// @desc First part,\n// @desc second part.\nsn.log(1);').desc).toBe('First part, second part.');
+  expect(parseScriptHeader('sn.log(1);').desc).toBeNull();
+});

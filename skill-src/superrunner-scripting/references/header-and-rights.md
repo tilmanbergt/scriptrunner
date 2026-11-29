@@ -14,7 +14,7 @@ The header is the `//` comment lines at the top of the script; the first other l
 | Line | Meaning |
 |---|---|
 | `// @name <text>` | Name in the Scripts tab (default: the file name) |
-| `// @desc <text>` | One line under the name |
+| `// @desc <text>` | What the script does, shown in full above the script; several `@desc` lines are joined |
 | `// @read <places>` | Notes the script may read (default: `current`) |
 | `// @change <kinds> [in <places>]` | What it may add or change, and where (default place: `current`) |
 | `// @delete <kinds> [in <places>]` | What it may delete, and where |

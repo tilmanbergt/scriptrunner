@@ -635,4 +635,12 @@ own `limits.ts`, `rights.ts` and `scriptHeader.ts` transpiled into one plain nod
 unknown `sn` members, `@use`, forbidden globals and 0-based page loops. `ci/release-skill.yml` is to be
 moved to `.github/workflows/`. `SN_API_LEVEL` lives in `limits.ts`.
 
+**Protected notes (decided 2026-11-29, after the first folder run on the device).** A note locked with a
+password answers every file call with "The file is encrypted and cannot be used". SuperRunner doesn't
+try to read around it: `domain/protectedNotes.ts` recognises the refusal; the read cache remembers the
+note as protected for the run and never asks again; `sn.notes()` leaves it out with one `info` line naming
+it; handle reads of it fail with a clear message. Gate R refuses a protected open note; gate W stops before
+any write if a planned note is protected by then. There is no SDK call to ask beforehand, so the first
+read (the page count in `sn.notes()`) is the one refused call per protected note.
+
 **Not in 0.2.0, as planned:** the skill export in the plugin (A3), personalisation (A4), user libraries.

@@ -25,6 +25,7 @@ import {normaliseFolder, placeCoversFolder, impliedReads, storageRelative} from 
 import {mayRead, readProblem, ResolvedScope} from '../domain/scope';
 import {formatLogValue} from '../domain/runLogFormat';
 import {MAX_LISTED_NOTES, SN_API_LEVEL} from '../domain/limits';
+import {isProtectedNoteError, ProtectedNoteError} from '../domain/protectedNotes';
 import {fileName} from '../supernote/devicePaths';
 import {ElementKind, NoteElement} from '../supernote/noteFileApi';
 import {NoteFileInfo} from '../supernote/superRunnerFile';
@@ -130,7 +131,7 @@ export function buildSn(ctx: SnContext) {
       return r;
     } catch (e) {
       trace(line, call, `✗ ${(e as Error).message}`, Date.now() - started);
-      throw e;
+      throw e instanceof ProtectedNoteError ? new ScriptCallError(e.message) : e;
     }
   };
 
@@ -194,7 +195,12 @@ export function buildSn(ctx: SnContext) {
           if (type !== undefined && (typeof type !== 'string' || !KINDS.has(type))) {
             throw new ScriptCallError(`elements: unknown type ${String(type)}; use one of ${[...KINDS].join(', ')}`);
           }
-          const all = await ctx.readElements(sdkPage, full);
+          if (cache.protectedNotes.has(full)) {throw new ProtectedNoteError(rel);}
+          const all = await ctx.readElements(sdkPage, full).catch(e => {
+            if (!isProtectedNoteError(e)) {throw e;}
+            cache.protectedNotes.add(full);
+            throw new ProtectedNoteError(rel);
+          });
           progress.reads++;
           pagesSeen.add(`${full}#${sdkPage}`);
           progress.pagesRead = pagesSeen.size;
@@ -270,13 +276,30 @@ export function buildSn(ctx: SnContext) {
         progress.notesListed += files.length;
         ctx.onProgress?.({...progress});
         const list: object[] = [];
+        const left: string[] = [];
         for (const file of files) {
           let h = handles.get(file.path);
           if (!h) {
-            h = makeHandle(file.path, await cache.pageCount(file.path), file.mtimeMs);
+            let pageCount: number;
+            try {
+              pageCount = await cache.pageCount(file.path);
+            } catch (e) {
+              // A protected note answers its first read with a refusal; it's left out, not read again.
+              if (e instanceof ProtectedNoteError) {
+                left.push(e.path);
+                continue;
+              }
+              throw e;
+            }
+            h = makeHandle(file.path, pageCount, file.mtimeMs);
             handles.set(file.path, h);
           }
           list.push(h);
+        }
+        if (left.length) {
+          progress.notesListed -= left.length;
+          ctx.onProgress?.({...progress});
+          runLog.add('info', `sn.notes: ${plural(left.length, 'protected note')} left out (encrypted; SuperRunner doesn't read or change them): ${left.slice(0, 5).join(', ')}${left.length > 5 ? `, +${left.length - 5} more` : ''}`);
         }
         return Object.freeze(list) as ReadonlyArray<ReturnType<typeof makeHandle>>;
       }, r => plural(r.length, 'note')),

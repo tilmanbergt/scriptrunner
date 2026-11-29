@@ -119,6 +119,27 @@ describe('M reading across notes', () => {
     }
   });
 
+  test('M7 protected (encrypted) notes are left out, logged, and never read again', async () => {
+    device.notes.get(PLAN)!.encrypted = true;
+    await run('m7.js', [
+      '// @read folder:Note/Work',
+      'const a = await sn.notes({ folder: "Note/Work", recursive: false });',
+      'const b = await sn.notes({ folder: "Note/Work", recursive: false });',
+      'return [a.map(n => n.name), b.length];',
+    ].join('\n'));
+    expect(getRunState()!.status).toBe('done');
+    expect(result()).toEqual([['Meeting.note'], 1]);
+    expect(lines()).toContain("info sn.notes: 1 protected note left out (encrypted; SuperRunner doesn't read or change them): Note/Work/Plan.note");
+  });
+
+  test('M8 keyword-index runs over a folder with a protected note', async () => {
+    device.notes.get(DEEP)!.encrypted = true;
+    await run('idx.js', '// @read folder:Note\nlet n = 0;\nfor (const note of await sn.notes({ folder: "Note" })) n += (await note.keywords()).length;\nreturn n;');
+    expect(getRunState()!.status).toBe('done');
+    expect(result()).toBe(5);
+    expect(device.writes.filter(w => w.includes('Review.note'))).toEqual([]);
+  });
+
   test('M6 progress counts the notes read', async () => {
     await run('m6.js', [
       '// @read folder:Note/Work',
@@ -203,6 +224,21 @@ describe('K keyword changes', () => {
     await applyCurrentPlan();
     expect(getRunState()!.applyMessage).toMatch(/keywords on page 2 changed/);
     expect(device.keywordsOf(MEETING)).toContain('p1:GTD ');
+  });
+
+  test('K5b a note protected between Run and Apply: nothing applied', async () => {
+    await run('rename.js', RENAME);
+    device.notes.get(PLAN)!.encrypted = true;
+    await applyCurrentPlan();
+    expect(getRunState()!.applyMessage).toBe('Plan.note is protected (encrypted) now. Nothing was applied.');
+    expect(device.writes.filter(w => w.startsWith('kw'))).toEqual([]);
+  });
+
+  test('K5c the open note protected: the run does not start', async () => {
+    device.notes.get(MEETING)!.encrypted = true;
+    await run('any.js', 'sn.log("ran");');
+    expect(getRunState()!.message).toMatch(/This note is protected \(encrypted\)/);
+    expect(lines()).not.toContain('log ran');
   });
 
   test('K6 an unchecked note is skipped', async () => {

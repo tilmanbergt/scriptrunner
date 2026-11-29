@@ -4,6 +4,8 @@
  * aren't cached (they can be large). Safe because every change is checked against a fresh
  * fingerprint at Apply. Dropped with the run.
  */
+import {isProtectedNoteError, ProtectedNoteError} from '../domain/protectedNotes';
+import {storageRelative} from '../domain/rights';
 import {SdkKeyword, SdkTitle} from '../supernote/keywordApi';
 
 /** The host reads the cache uses; the supernote/ wrappers in the app, fakes in tests. */
@@ -21,11 +23,20 @@ export class ReadCache {
 
   constructor(private readonly reads: NoteReads) {}
 
+  /** Notes the device refused as protected (encrypted) in this run: never asked again. */
+  readonly protectedNotes = new Set<string>();
+
   private get<T>(key: string, load: () => Promise<T>): Promise<T> {
+    const path = key.slice(key.indexOf(':') + 1);
+    if (this.protectedNotes.has(path)) {return Promise.reject(new ProtectedNoteError(storageRelative(path)));}
     let p = this.entries.get(key) as Promise<T> | undefined;
     if (!p) {
       this.calls++;
-      p = load();
+      p = load().catch(e => {
+        if (!isProtectedNoteError(e)) {throw e;}
+        this.protectedNotes.add(path);
+        throw new ProtectedNoteError(storageRelative(path));
+      });
       // A failed read isn't kept: the next call tries again.
       p.catch(() => this.entries.delete(key));
       this.entries.set(key, p);

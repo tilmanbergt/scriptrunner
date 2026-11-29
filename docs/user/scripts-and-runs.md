@@ -3,7 +3,8 @@
 ## The Scripts tab
 
 The left side lists the scripts in `EXPORT/SuperRunner/Scripts/`. Tap **Reload** after copying new ones.
-The right side shows the chosen script: the note it will run on, what it may do, and its code.
+The right side shows the chosen script: its description, the note it will run on, what it may do, and
+its code.
 
 - A script runs on the note that is open when you tap **Run** (the current note). Scripts that may read
   folders can also read every note in them.
@@ -40,6 +41,11 @@ Apply refuses, and changes nothing, when:
 - a note changed since the run on a page the plan would change (new strokes, other keywords): run the
   script again;
 - the [settings](settings.md#what-scripts-may-do) no longer allow the change.
+
+## Protected notes
+
+Notes locked with a password are never read or changed. A script reading a folder skips them, and the
+log names them. SuperRunner doesn't run on a protected open note.
 
 ## Undo
 

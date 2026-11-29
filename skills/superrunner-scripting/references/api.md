@@ -13,7 +13,7 @@ person reviews and applies. Pages count from 1. Anything not listed here doesn't
 |---|---|---|
 | `sn.version` | number | The script API level: 2 since SuperRunner 0.2.0 (pages count from 1). 0.1 scripts (level 1) counted pages from 0. |
 | `sn.note()` | note handle with .page | The open note, as a note handle (see below), plus `page`: the page that was open when the run started, from 1. |
-| `await sn.notes({folder, recursive = true})` | note handles, sorted by path | `.note` files in a folder, like "Note/Work" or "Document/Scans". The folder must be one the script may read; `current` doesn't cover folders. Page counts are read up front. At most 5 000 notes. Needs `// @read folder:<folder> (or a @change/@delete line on that folder)`. |
+| `await sn.notes({folder, recursive = true})` | note handles, sorted by path | `.note` files in a folder, like "Note/Work" or "Document/Scans". The folder must be one the script may read; `current` doesn't cover folders. Page counts are read up front. Protected (encrypted) notes are left out and named in the log. At most 5 000 notes. Needs `// @read folder:<folder> (or a @change/@delete line on that folder)`. |
 | `await sn.elements(page, {type})` | [{kind, num, layer, rect, text}] | The same as sn.note().elements(page, {type}). |
 | `sn.log(...values)` | nothing | A line in the run log (Last run → Log). Objects are shown as JSON, shortened. |
 | `sn.section(title)` | nothing | A heading in the Results tab and the run log; the rows and counts after it belong to it. |

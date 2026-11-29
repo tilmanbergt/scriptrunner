@@ -70,3 +70,5 @@ Details: [workflow and safety](references/workflow-and-safety.md) · [pitfalls](
 - Results and outputs: `sn.report.add`, `sn.section`, `sn.count`, `sn.out.write`.
 - The bundled `std` library (`// @use std`).
 - Time limit adjustable in Settings (1-30 minutes).
+- Protected (encrypted) notes are left out of `sn.notes()` and never read or changed.
+- The description (`// @desc`, may take several lines) is shown in full above the script.

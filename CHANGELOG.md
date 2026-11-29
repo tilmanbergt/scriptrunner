@@ -42,6 +42,11 @@
   `ensureNoKeyword`, `renameKeywords`, `kw`, `date`, `text`, `groupBy`). Errors inside it name the script
   line that called it; the run log names the library version. An unknown library shows "● error".
 - Settings → **Time limit**: 1 to 30 minutes (default 5).
+- Protected (encrypted) notes are left out of folder reads, named once in the log, and never read or
+  changed. A run on a protected open note doesn't start; a note protected between Run and Apply stops
+  the apply before anything is written.
+- The Scripts tab shows a script's whole description above its code; a long description may take
+  several `// @desc` lines.
 - **AI skill** `skills/superrunner-scripting/` (and one-file `skills/superrunner-scripting.md`), generated
   from `skill-src/` and the code by `npm run gen-skill`, with `scripts/validate.js`; README section
   "Write scripts with AI". `ci/release-skill.yml` attaches it to releases.

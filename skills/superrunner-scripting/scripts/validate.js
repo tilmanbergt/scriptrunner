@@ -244,7 +244,8 @@ function parseScriptHeader(source) {
             lines.push({ key, value, line: i + 1 });
         }
     }
-    return { name: fields.name || null, desc: fields.desc || null, fields, lines };
+    const desc = lines.filter(l => l.key === 'desc' && l.value).map(l => l.value).join(' ');
+    return { name: fields.name || null, desc: desc || null, fields, lines };
 }
 function headerList(h, key) {
     return h.lines.filter(l => l.key === key);

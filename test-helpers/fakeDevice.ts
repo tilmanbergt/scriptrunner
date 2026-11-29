@@ -25,6 +25,8 @@ export interface FakeNote {
   keywords: Array<{page: number; text: string}>;
   /** 0-based pages with a five-star. */
   stars: number[];
+  /** Locked with a password: every file call is refused. */
+  encrypted?: boolean;
   titles: Array<{page: number; X: number; Y: number; width: number; height: number; style: number; controlTrailNums: number[]}>;
 }
 
@@ -225,7 +227,19 @@ export const fakeCommAPI = {
   },
 };
 
-export const fakeFileAPI = {
+const ENCRYPTED = 'The file is encrypted and cannot be used';
+
+/** A protected note refuses every file call, as the device does. */
+function guardEncrypted<T extends Record<string, (...a: never[]) => unknown>>(api: T): T {
+  const out: Record<string, unknown> = {};
+  for (const [name, fn] of Object.entries(api)) {
+    out[name] = (...a: unknown[]) =>
+      a.some(x => typeof x === 'string' && device.notes.get(x)?.encrypted) ? err(ENCRYPTED) : (fn as (...b: unknown[]) => unknown)(...a);
+  }
+  return out as T;
+}
+
+export const fakeFileAPI = guardEncrypted({
   getNoteTotalPageNum: (path: string) => {
     const n = device.notes.get(path);
     return n ? ok(n.pages.length) : err('File does not exist.');
@@ -298,7 +312,7 @@ export const fakeFileAPI = {
     device.open(path, page);
     return ok(true);
   },
-};
+});
 
 export const fakeNoteAPI = {
   saveCurrentNote: () => {

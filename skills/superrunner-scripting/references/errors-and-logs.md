@@ -22,6 +22,8 @@
 | `Error in std, line 14, called from line 3: TypeError: find: 'folder' must be text …` | A wrong argument to a std function | Fix the call on the script line it names |
 | `The script uses the library "x", which SuperRunner doesn't have (it has: std).` | Unknown `@use` | Use std, or write the code in the script |
 | `The script took too long and was stopped.` | Over the time limit | Fewer elements() reads, less looping; or raise Settings → Time limit |
+| `info sn.notes: 2 protected notes left out (encrypted; …)` | Notes locked with a password were skipped | Nothing; tell the person those notes weren't included |
+| `This note is protected (encrypted): …` | The open note is locked with a password | Run on another note |
 | `TypeError: Cannot assign to read only property …` | Changing data `sn` returned | Copy it first |
 | `SuperRunner's settings changed since the plan was made: …` (at Apply) | The policy was narrowed after Run | Allow it again, or run again |
 | `… changed since the plan was made. Run the script again.` (at Apply) | The note was edited after Run | Run the script again |
