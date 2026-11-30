@@ -1,8 +1,8 @@
 # Technical design: script isolation (checked scripts and unrestricted scripts)
 
-Status: v5 (2026-11-30): X1, X2, X5 built and passed on the device (§10–§12); engine rules and the
-engine check built (§11); §13 built as Y1–Y3 on top of the script-parameters feature (§13.10, device test
-Y4 pending). X3 and X4 not built.
+Status: v6 (2026-11-30): X1, X2, X5 built and passed on the device (§10–§12); engine rules and the
+engine check built (§11); §13 built as Y1–Y3 (§13.10), W1 exception for immediate array callbacks (§13.11);
+device test Y4 pending. X3 and X4 not built.
 Earlier: DRAFT v2 (2026-11-29). v2: sharing scripts publicly (Reddit and similar) is the expected main
 use, so third-party scripts are the main threat model (§1.4); X1, X2 and X4 come before sharing is
 encouraged, unrestricted mode only on demand (§8, open point 1).
@@ -623,7 +623,8 @@ variable and, where there is one, the other line involved; in plain words what h
 detail panel, and written as `warn` lines at the start of the run log. Run is not blocked.
 
 **H-R3** The rules are simple to state: each warning is one sentence an author can check against the code,
-without knowing SuperRunner's internals. No exceptions by method name, library or call shape.
+without knowing SuperRunner's internals. One exception by call shape, decided after building (§13.11): a
+non-async callback passed straight to an array method that runs it at once doesn't trigger W1.
 
 **H-R4** The example scripts and `std` have no warnings (adjusted where needed); the AI skill states the
 rules and `validate.js` reports the same warnings, so AI-written scripts avoid them.
@@ -643,10 +644,8 @@ getter or the script itself. All four concern `let` and `const` only (`var` beha
 | W3 | A value is assigned to a `const` | `line 7: limit is a const; on the Supernote assigning to it doesn't fail, the value changes.` |
 | W4 | A `let`/`const` is used before its declaration, in the same function (uses inside other functions don't count, they may run later) | `line 3: total is used before it is declared on line 8; on the Supernote it is undefined here.` |
 
-W1 warns also when the function runs at once (`items.map(x => x + i)` inside the loop): the rule doesn't
-look at how a function is called (H-R3). The message says when it matters, so the author can judge; the
-skill and Help show the forms that never warn (a loop-free `map` over the data, or a helper function that
-takes the value as a parameter).
+W1 doesn't warn when the function runs at once: passed straight to one of the array methods of §13.11 and
+not async (changed 2026-11-30; the first version warned here too).
 
 Sibling blocks that reuse a name, function parameters, and names in different functions don't warn: on
 the device they behave as written.
@@ -776,4 +775,31 @@ with hermesc. Device test: `docs/dev/device-test-isolation.md` rows 11–14 with
   look (§13.9).
 - **Repository note:** the copy of this design in `docs/dev/history/` had lost §13 when the parameters
   commit went in (an older copy was committed); restored with this change.
+
+### 13.11 W1 exception: callbacks that run at once (decided and built 2026-11-30)
+
+**Why.** Without exceptions, W1 fired on correct, common code: `PATTERNS.some(p => p.test(kw.text))` inside
+`for (const kw …)`. The rewrite with helpers defined before the loop (§13.10) was warning-free but harder to
+read (Tilman). Detecting the safe case is reliable, so the exception came back.
+
+**Rule.** A function created in a loop that uses the loop's `let`/`const` doesn't warn when every function
+between the use and the loop's function is
+- passed directly as an argument of a method call whose name is one of `some`, `every`, `map`, `filter`,
+  `find`, `findIndex`, `findLast`, `findLastIndex`, `forEach`, `reduce`, `reduceRight`, `flatMap`, `sort`
+  (`hermesWarnings.ts` `IMMEDIATE_METHODS`; `x.some(…)` and `x["some"](…)`), and
+- not `async` and not a generator (its body could pause and continue after the pass).
+
+These methods call their callback before they return, so it runs in the same pass and sees the right value.
+Still warned: `async` callbacks (`items.map(async x => … await … note)`), a function created inside such a
+callback and kept (`[1].map(x => () => i)`), `.then(…)`, `push(() => …)`, any other method. The method name
+is not checked against the receiver's type: a script's own object with a `some` method that stores the
+callback would not be warned about; acceptable for a warning.
+
+**Built.** `scopeAnalysis.ts` records every function passed straight to a method call (`callbacks`, with the
+method name and whether it can pause); `hermesWarnings.ts` skips W1 when all functions on the way are such
+immediate callbacks. The nine rewrites of §13.10 in `find-pages.js`, `remove-keywords.js`,
+`standardize-keywords.js` and `std.js` are reverted to the original code, which is warning-free again. Skill
+pitfalls, Help (Writing scripts), CHANGELOG, CLAUDE.md updated. Tests: the immediate forms (`some`, `filter`
+with a function expression, `map`, `sort`, `["every"]`) don't warn; an async `map` callback, a function
+created inside a `map` callback, `.then` and an unknown method do. 293 Jest tests.
 

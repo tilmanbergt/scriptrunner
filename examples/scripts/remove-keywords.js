@@ -11,12 +11,11 @@ const PATTERNS = [
 ];
 // --------------------------
 
-const matches = text => PATTERNS.some(p => p.test(text));
 const note = sn.note();
 let count = 0;
 
 for (const kw of await note.keywords()) {
-  if (matches(kw.text)) {
+  if (PATTERNS.some(p => p.test(kw.text))) {
     sn.plan.removeKeyword(note, kw.page, kw.text);
     count++;
   }

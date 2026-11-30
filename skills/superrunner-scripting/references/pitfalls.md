@@ -33,9 +33,11 @@
 - **`let` and `const` behave like `var`** on the Supernote: one variable per function, not per block or
   loop pass, and a `const` can be reassigned. SuperRunner warns (the script still runs) where that can
   change a result; write so that there are no warnings:
-  - no function created inside a loop that uses the loop's variables, also not a callback that runs at
-    once (`items.some(x => x === kw)` inside `for (const kw …)` warns). Put it in a helper defined before
-    the loop that takes the value as a parameter: `const hasKw = (list, kw) => list.some(x => x === kw);`;
+  - no function created inside a loop that uses the loop's variables and may run later: callbacks kept
+    in an array, `.then(…)`, an `async` callback. A callback passed straight to `some`, `every`, `map`,
+    `filter`, `find`, `findIndex`, `findLast`, `findLastIndex`, `forEach`, `reduce`, `reduceRight`,
+    `flatMap` or `sort` is fine (it runs at once), unless it is `async`. For the rest, use a helper
+    defined before the loop that takes the value as a parameter;
   - no name declared twice in one function (an inner `const page` under an outer `page`);
   - no assignment to a `const`, no use of a `let`/`const` before its line.
 - **`await` every read and every async `std` call** (`std.find`, `std.ensureKeyword`, `std.ensureNoKeyword`,

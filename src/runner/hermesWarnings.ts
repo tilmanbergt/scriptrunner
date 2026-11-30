@@ -4,9 +4,11 @@
  * The device check of 2026-11-29 showed it (probe 5, Settings → Check the script engine).
  *
  * Warnings don't stop a script. They are shown in the Scripts tab and written into the run log. Each one
- * is a rule an author can check against the code, without exceptions (§13.2 H-R3):
+ * is a rule an author can check against the code (§13.2 H-R3):
  *
- * - W1 a function created in a loop uses a let/const that belongs to the loop;
+ * - W1 a function created in a loop uses a let/const that belongs to the loop, unless it runs at once:
+ *   passed straight to an array method that calls it before returning (IMMEDIATE_METHODS), and not
+ *   async (decided 2026-11-30, §13.11);
  * - W2 a let/const declares again a name an enclosing block, or a parameter, of the same function declares;
  * - W3 a value is assigned to a const;
  * - W4 a let/const is used before its declaration, in the same function.
@@ -28,6 +30,15 @@ export interface HermesWarning {
 
 const BLOCK_SCOPED = new Set(['let', 'const']);
 
+/**
+ * Array methods that call their callback before they return, so a callback passed to them straight runs
+ * in the same loop pass (§13.11). An async callback can pause at an await and continue later: not exempt.
+ */
+export const IMMEDIATE_METHODS: ReadonlySet<string> = new Set([
+  'some', 'every', 'map', 'filter', 'find', 'findIndex', 'findLast', 'findLastIndex', 'forEach',
+  'reduce', 'reduceRight', 'flatMap', 'sort',
+]);
+
 /** The function scope just inside `outer` on the way out from `scope`; null when `scope` is in `outer` itself. */
 function functionBelow(scope: Scope, outer: Scope): Scope | null {
   let below: Scope | null = null;
@@ -46,14 +57,23 @@ export function hermesWarnings(analysis: ScopeAnalysis): HermesWarning[] {
   };
   const blockScoped = (r: Reference): r is Reference & {binding: Binding} => !!r.binding && BLOCK_SCOPED.has(r.binding.kind);
 
-  // W1: functions created in a loop that use the loop's let/const.
+  /** Every function between the reference and the binding's function runs at once (§13.11). */
+  const runsAtOnce = (from: Scope, outer: Scope): boolean => {
+    for (let f: Scope = from.fn; f !== outer; f = f.parent!.fn) {
+      const use = analysis.callbacks.get(f.node);
+      if (!use || use.canPause || !IMMEDIATE_METHODS.has(use.method)) {return false;}
+    }
+    return true;
+  };
+
+  // W1: functions created in a loop that use the loop's let/const and may run later.
   const w1Done = new Set<string>();
   for (const r of analysis.references) {
     if (!blockScoped(r)) {continue;}
     const b = r.binding;
     if (!b.scope.loop || r.scope.fn === b.scope.fn) {continue;}
     const fn = functionBelow(r.scope, b.scope.fn);
-    if (!fn) {continue;}
+    if (!fn || runsAtOnce(r.scope, b.scope.fn)) {continue;}
     const key = `${fn.node.start}:${b.node.start}`;
     if (w1Done.has(key)) {continue;}
     w1Done.add(key);

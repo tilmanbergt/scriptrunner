@@ -21,8 +21,24 @@ describe('W1 functions created in a loop that use its let/const', () => {
   test('a let declared in the loop body and used by a function created there warns', () => {
     expect(codes('while (more()) {\n  const item = next();\n  later(() => item);\n}')).toEqual(['W1@3']);
   });
-  test('a callback that runs at once warns too: no exceptions', () => {
-    expect(codes('for (const p of pages) {\n  items.map(x => x + p);\n}')).toEqual(['W1@2']);
+  test('no warning: a callback passed straight to an array method that runs it at once (§13.11)', () => {
+    expect(codes([
+      'for (const kw of keywords) {',
+      '  if (PATTERNS.some(p => p.test(kw.text))) count++;',
+      '  const hits = items.filter(function (x) { return x === kw; }).map(x => x + kw.text);',
+      '  list.sort((a, b) => a.page - b.page || kw.page);',
+      '  pages["every"](q => q > kw.page);',
+      '}',
+    ].join('\n'))).toEqual([]);
+  });
+  test('still warns: an async callback, which can continue after the loop moved on', () => {
+    expect(codes('for (const note of notes) {\n  await Promise.all(items.map(async x => { await x; return note; }));\n}')).toEqual(['W1@2']);
+  });
+  test('still warns: a function created inside such a callback and kept for later', () => {
+    expect(codes('for (let i = 0; i < 3; i++) {\n  fns.push(...[1].map(x => () => i));\n}')).toEqual(['W1@2']);
+  });
+  test('still warns: other methods (then, push, a method of your own)', () => {
+    expect(codes('for (const n of notes) {\n  p.then(() => n);\n  later.add(() => n);\n}')).toEqual(['W1@2', 'W1@3']);
   });
   test('one warning per function and variable', () => {
     expect(codes('for (let i = 0; i < 3; i++) {\n  f(() => i + i + i);\n}')).toEqual(['W1@2']);

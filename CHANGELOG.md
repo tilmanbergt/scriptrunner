@@ -27,7 +27,8 @@
   log says `isolation: checked`.
 - **Warnings for Hermes scoping** (design-script-isolation.md §13): on the Supernote `let` and `const` act like
   `var`. The Scripts tab and the run log (`warn` lines) say where that can change a result: a function created
-  in a loop that uses the loop's variables, a name declared twice in one function, an assignment to a `const`,
+  in a loop that uses the loop's variables and may run later (not one passed straight to `some`, `map`,
+  `filter` and the like, unless it is `async`), a name declared twice in one function, an assignment to a `const`,
   a variable used before its line. The script still runs. The isolation check now resolves names by standard
   scoping (a block-local declaration no longer covers the same name outside the block).
 - `**`, `??=`/`||=`/`&&=`, numeric separators (`1_000`), named regex groups and the regex flag d work in

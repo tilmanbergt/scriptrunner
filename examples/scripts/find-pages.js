@@ -15,8 +15,6 @@ const CHANGED_SINCE = '';                  // only notes whose file changed on/a
 
 const ISO = /^\d{4}-\d{2}-\d{2}/;
 const has = (list, wanted) => list.some(k => k.toLowerCase().includes(wanted.toLowerCase()));
-const hasAll = (list, words) => words.every(w => has(list, w));
-const hasAny = (list, words) => words.some(w => has(list, w));
 
 const notes = await sn.notes({ folder: FOLDER, recursive: true });
 let hits = 0;
@@ -32,8 +30,8 @@ for (const note of notes) {
 
   for (let page = 1; page <= note.pageCount; page++) {
     const kws = perPage.get(page) || [];
-    if (!hasAll(kws, ALL_KEYWORDS)) continue;
-    if (ANY_KEYWORDS.length && !hasAny(kws, ANY_KEYWORDS)) continue;
+    if (!ALL_KEYWORDS.every(w => has(kws, w))) continue;
+    if (ANY_KEYWORDS.length && !ANY_KEYWORDS.some(w => has(kws, w))) continue;
     if (starred && !starred.has(page)) continue;
 
     let date = '';

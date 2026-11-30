@@ -80,7 +80,8 @@ Details: [workflow and safety](references/workflow-and-safety.md) · [pitfalls](
   `sn.params`, `param:<name>` as a place in the rights, file handles with `await text()`, files in
   EXPORT/SuperRunner/Data always readable, `std.parseCsv` and `std.parseJson`.
 - Warnings (the script still runs) where `let`/`const` acting like `var` can change a result: functions
-  created in a loop that use its variables, a name declared twice in one function, assigning to a `const`,
+  created in a loop that use its variables and may run later (callbacks passed straight to `some`, `map`,
+  `filter` and the like are fine unless `async`), a name declared twice in one function, assigning to a `const`,
   using a variable before its line. Shown in the Scripts tab and as `warn` lines in the run log.
 - `**`, `??=`/`||=`/`&&=`, `1_000`, named regex groups and the regex flag d are fine on the device;
   `class` and the flag v are refused with the line. Settings → Check the script engine tests a device.

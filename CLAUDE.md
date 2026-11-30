@@ -36,8 +36,9 @@ what exists) and `docs/dev/history/technical-design-0.2.md` (the 0.2.0 design, w
   Don't build code from text anywhere but `runner/execute.ts`.
 - **Hermes scoping** (design-script-isolation.md §13): on the device `let`/`const` act like `var`. Scripts get
   warnings, not refusals (`runner/hermesWarnings.ts` on `runner/scopeAnalysis.ts`). Example scripts and `std`
-  must stay warning-free (`__tests__/runner/hermes-warnings.test.ts`): in loops, call helpers defined before
-  the loop instead of creating functions that use the loop's variables.
+  must stay warning-free (`__tests__/runner/hermes-warnings.test.ts`). Callbacks passed straight to the
+  array methods in `hermesWarnings.ts` `IMMEDIATE_METHODS` (not async) don't warn; anything else created in a
+  loop that uses the loop's variables does.
 - No scrolling lists: every list is a `PagedSection` (from Kept GTD).
 - Files copied from Kept GTD start with `Adapted from Kept GTD src/<path>`.
 - Tests: `npm run check` (tsc, eslint, jest with `test-helpers/fakeDevice.ts`); the design's test

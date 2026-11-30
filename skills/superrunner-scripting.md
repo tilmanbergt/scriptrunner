@@ -79,7 +79,8 @@ Details: [workflow and safety](#workflow-and-safety) · [pitfalls](#pitfalls).
   `sn.params`, `param:<name>` as a place in the rights, file handles with `await text()`, files in
   EXPORT/SuperRunner/Data always readable, `std.parseCsv` and `std.parseJson`.
 - Warnings (the script still runs) where `let`/`const` acting like `var` can change a result: functions
-  created in a loop that use its variables, a name declared twice in one function, assigning to a `const`,
+  created in a loop that use its variables and may run later (callbacks passed straight to `some`, `map`,
+  `filter` and the like are fine unless `async`), a name declared twice in one function, assigning to a `const`,
   using a variable before its line. Shown in the Scripts tab and as `warn` lines in the run log.
 - `**`, `??=`/`||=`/`&&=`, `1_000`, named regex groups and the regex flag d are fine on the device;
   `class` and the flag v are refused with the line. Settings → Check the script engine tests a device.
@@ -435,9 +436,11 @@ when the run ends without an error. Good for indexes and lists the person wants 
 - **`let` and `const` behave like `var`** on the Supernote: one variable per function, not per block or
   loop pass, and a `const` can be reassigned. SuperRunner warns (the script still runs) where that can
   change a result; write so that there are no warnings:
-  - no function created inside a loop that uses the loop's variables, also not a callback that runs at
-    once (`items.some(x => x === kw)` inside `for (const kw …)` warns). Put it in a helper defined before
-    the loop that takes the value as a parameter: `const hasKw = (list, kw) => list.some(x => x === kw);`;
+  - no function created inside a loop that uses the loop's variables and may run later: callbacks kept
+    in an array, `.then(…)`, an `async` callback. A callback passed straight to `some`, `every`, `map`,
+    `filter`, `find`, `findIndex`, `findLast`, `findLastIndex`, `forEach`, `reduce`, `reduceRight`,
+    `flatMap` or `sort` is fine (it runs at once), unless it is `async`. For the rest, use a helper
+    defined before the loop that takes the value as a parameter;
   - no name declared twice in one function (an inner `const page` under an outer `page`);
   - no assignment to a `const`, no use of a `let`/`const` before its line.
 - **`await` every read and every async `std` call** (`std.find`, `std.ensureKeyword`, `std.ensureNoKeyword`,
@@ -632,8 +635,6 @@ const CHANGED_SINCE = '';                  // only notes whose file changed on/a
 
 const ISO = /^\d{4}-\d{2}-\d{2}/;
 const has = (list, wanted) => list.some(k => k.toLowerCase().includes(wanted.toLowerCase()));
-const hasAll = (list, words) => words.every(w => has(list, w));
-const hasAny = (list, words) => words.some(w => has(list, w));
 
 const notes = await sn.notes({ folder: FOLDER, recursive: true });
 let hits = 0;
@@ -649,8 +650,8 @@ for (const note of notes) {
 
   for (let page = 1; page <= note.pageCount; page++) {
     const kws = perPage.get(page) || [];
-    if (!hasAll(kws, ALL_KEYWORDS)) continue;
-    if (ANY_KEYWORDS.length && !hasAny(kws, ANY_KEYWORDS)) continue;
+    if (!ALL_KEYWORDS.every(w => has(kws, w))) continue;
+    if (ANY_KEYWORDS.length && !ANY_KEYWORDS.some(w => has(kws, w))) continue;
     if (starred && !starred.has(page)) continue;
 
     let date = '';
@@ -826,12 +827,11 @@ const PATTERNS = [
 ];
 // --------------------------
 
-const matches = text => PATTERNS.some(p => p.test(text));
 const note = sn.note();
 let count = 0;
 
 for (const kw of await note.keywords()) {
-  if (matches(kw.text)) {
+  if (PATTERNS.some(p => p.test(kw.text))) {
     sn.plan.removeKeyword(note, kw.page, kw.text);
     count++;
   }
@@ -923,10 +923,6 @@ for (const [canonical, variants] of Object.entries(MAP)) {
   if (FIX_CASE) lookup.set(canonical.toLowerCase(), canonical);
 }
 
-// Another keyword than kw on its page with the given text. A helper taking its values as parameters, so
-// the loop below creates no function that uses the loop's variables (SuperRunner would warn).
-const otherOnPage = (list, kw, text) => list.some(o => o !== kw && o.page === kw.page && o.text === text);
-
 const notes = await sn.notes({ folder: FOLDER, recursive: true });
 let renamed = 0, removed = 0;
 
@@ -937,7 +933,7 @@ for (const note of notes) {
     const canonical = lookup.get(kw.text.trim().toLowerCase());
     if (!canonical || canonical === kw.text) continue;
 
-    const alreadyThere = otherOnPage(keywords, kw, canonical);
+    const alreadyThere = keywords.some(o => o !== kw && o.page === kw.page && o.text === canonical);
     if (alreadyThere) {
       sn.plan.removeKeyword(note, kw.page, kw.text, { why: `duplicate of "${canonical}"` });
       removed++;

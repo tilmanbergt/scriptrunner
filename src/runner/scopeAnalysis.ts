@@ -43,10 +43,19 @@ export interface Reference {
   write: boolean;
 }
 
+/** A function passed straight to a method call: `xs.some(x => …)` gives method "some". */
+export interface CallbackUse {
+  method: string;
+  /** The function is async or a generator: its body can pause and continue later. */
+  canPause: boolean;
+}
+
 export interface ScopeAnalysis {
   root: Scope;
   bindings: Binding[];
   references: Reference[];
+  /** Function nodes passed directly as an argument of a method call, with the method's name. */
+  callbacks: Map<Node, CallbackUse>;
 }
 
 export function lineOf(node: Node): number {
@@ -58,6 +67,7 @@ const SKIP_KEYS = new Set(['type', 'start', 'end', 'loc', 'range', 'raw', 'value
 
 export function analyzeScopes(ast: Node): ScopeAnalysis {
   const bindings: Binding[] = [];
+  const callbacks = new Map<Node, CallbackUse>();
   const raw: {node: Node; scope: Scope; write: boolean}[] = [];
 
   const newScope = (kind: Scope['kind'], node: Node, parent: Scope | null, loop: Node | null): Scope => {
@@ -188,6 +198,17 @@ export function analyzeScopes(ast: Node): ScopeAnalysis {
 
   const visit = (node: Node | null | undefined, scope: Scope): void => {
     if (!node || typeof node.type !== 'string') {return;}
+    if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression') {
+      const p = node.callee.property;
+      const method = !node.callee.computed && p.type === 'Identifier' ? p.name : p.type === 'Literal' && typeof p.value === 'string' ? p.value : null;
+      if (method) {
+        for (const arg of node.arguments) {
+          if (arg.type === 'ArrowFunctionExpression' || arg.type === 'FunctionExpression') {
+            callbacks.set(arg, {method, canPause: !!arg.async || !!arg.generator});
+          }
+        }
+      }
+    }
     switch (node.type) {
       case 'Identifier':
         raw.push({node, scope, write: false});
@@ -350,7 +371,7 @@ export function analyzeScopes(ast: Node): ScopeAnalysis {
     }
     return {node: r.node, name: r.node.name, scope: r.scope, binding, write: r.write};
   });
-  return {root, bindings, references};
+  return {root, bindings, references, callbacks};
 }
 
 /** Every identifier a pattern declares. */
