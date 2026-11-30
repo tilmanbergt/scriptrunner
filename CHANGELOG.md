@@ -10,6 +10,16 @@
   handwriting, text boxes, pictures are one right).
 
 ### Added
+- **Data and Outputs tabs** (`docs/dev/history/technical-design-files-on-device.md`): the files in
+  `EXPORT/SuperRunner/Data/` and `…/Outputs/` as flat lists (Data by name with the examples last, Outputs
+  newest first with the last run's files tagged NEW), each file shown as plain text, line by line, whatever
+  its extension. Read-only. Last run's output files are tappable and open in Outputs; a file setting has
+  **View**.
+- **`.txt` double extension**: `name.js.txt` is a script and `name.csv.txt` a CSV file for `accept:`, so the
+  Supernote's text editor can open them. A `.js` and `.js.txt` of one name share an output folder.
+- **Output files may have any extension**; the AI skill favours `.txt` (Markdown goes into `.txt`). The
+  examples Find pages and List text boxes write `.txt` instead of `.md`.
+
 - **Script settings** (`docs/dev/history/design-script-parameters.md`): `// @param <name> <type> "<label>"`
   (text, number, bool, folder, note, file). Such a script shows **Run…**: the script first, fully readable
   (long lines wrap), then a settings panel filled with the last run's values, a picker column for folders,
@@ -106,6 +116,11 @@
   "Write scripts with AI". `ci/release-skill.yml` attaches it to releases.
 - Examples `keyword-index.js`, `find-pages.js`, `find-pages-std.js`, `standardize-keywords.js`,
   `standardize-keywords-std.js`, `keywords-from-path.js`, `remove-keywords.js`.
+
+### Fixed
+- **Wrapped script lines were cut off** in the Scripts source (and long lines in the Log): row heights were
+  guessed from 60 (95) characters per line, but the A5 X fits about 44. SuperRunner now wraps the text itself
+  into one-line rows from the measured width, so every row fits (`ui/WrappedTextView.tsx`).
 
 ## [0.1.0] - unreleased (device test pending)
 

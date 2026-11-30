@@ -18,7 +18,8 @@ import java.io.FileOutputStream
  * private folder (plugin-data/<pluginID>/runner-policy.json). It holds no delete and no general write;
  * writeExample writes only the bundled examples into Scripts/Examples and Data/Examples. The one call that
  * takes a path, statNote, only reads a .note file's size and date. listFiles and readTextFile only read,
- * in the standard folders, through SuperRunnerPaths' checks (design-script-parameters.md §7).
+ * in the standard folders, through SuperRunnerPaths' checks (design-script-parameters.md §7). listOwnFiles and
+ * readOwnFile only read, in Data/ and Outputs/ (technical-design-files-on-device.md §7).
  *
  * The host checks the plugin's FILE:READ/WRITE grants for this code too (S0 §10); the JS side
  * (src/supernote/superRunnerFile.ts) checks them before every call as well.
@@ -275,6 +276,66 @@ class SuperRunnerFileModule(reactContext: ReactApplicationContext) : ReactContex
         } catch (e: Throwable) {
             Log.e(TAG, "readTextFile failed: $relative", e)
             promise.reject("E_TEXT", e.message ?: e.toString(), e)
+        }
+    }
+
+    /**
+     * The files of Data/ or Outputs/ for the Data and Outputs tabs (read only,
+     * technical-design-files-on-device.md §7): {files: [{path, size, mtimeMs}], more}.
+     */
+    @ReactMethod
+    fun listOwnFiles(area: String, promise: Promise) {
+        try {
+            val (files, more) = SuperRunnerPaths.ownFilesIn(paths.ownArea(area))
+            val list = Arguments.createArray()
+            for ((rel, f) in files) {
+                val m = Arguments.createMap()
+                m.putString("path", rel)
+                m.putDouble("size", f.length().toDouble())
+                m.putDouble("mtimeMs", f.lastModified().toDouble())
+                list.pushMap(m)
+            }
+            val result = Arguments.createMap()
+            result.putArray("files", list)
+            result.putInt("more", more)
+            promise.resolve(result)
+        } catch (e: Throwable) {
+            Log.e(TAG, "listOwnFiles failed: $area", e)
+            promise.reject("E_OWN", e.message ?: e.toString(), e)
+        }
+    }
+
+    /**
+     * The start of one file of Data/ or Outputs/, at most `maxBytes` (≤ 1 MB), decoded as UTF-8 with
+     * replacement characters: {text, size, mtimeMs, truncated, binary}. Any extension: the viewer shows text.
+     */
+    @ReactMethod
+    fun readOwnFile(area: String, path: String, maxBytes: Double, promise: Promise) {
+        try {
+            val file = paths.ownAreaFile(area, path)
+            if (!file.isFile) throw IllegalStateException("no such file: $path")
+            val limit = maxBytes.toLong().coerceIn(0L, SuperRunnerPaths.MAX_VIEW_BYTES.toLong()).toInt()
+            val size = file.length()
+            val bytes = ByteArray(minOf(size, limit.toLong()).toInt())
+            file.inputStream().use { input ->
+                var read = 0
+                while (read < bytes.size) {
+                    val n = input.read(bytes, read, bytes.size - read)
+                    if (n < 0) break
+                    read += n
+                }
+            }
+            val head = bytes.copyOf(minOf(bytes.size, 8192))
+            val result = Arguments.createMap()
+            result.putString("text", String(bytes, Charsets.UTF_8))
+            result.putDouble("size", size.toDouble())
+            result.putDouble("mtimeMs", file.lastModified().toDouble())
+            result.putBoolean("truncated", size > bytes.size)
+            result.putBoolean("binary", head.any { it.toInt() == 0 })
+            promise.resolve(result)
+        } catch (e: Throwable) {
+            Log.e(TAG, "readOwnFile failed: $area/$path", e)
+            promise.reject("E_OWN", e.message ?: e.toString(), e)
         }
     }
 

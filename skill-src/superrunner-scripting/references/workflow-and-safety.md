@@ -63,5 +63,14 @@ running one usually doesn't read it). Write plain JavaScript that talks to the d
 
 ## Output files
 
-`sn.out.write` writes text files (CSV, Markdown, JSON, TXT) into `EXPORT/SuperRunner/Outputs/<script>/`
-when the run ends without an error. Good for indexes and lists the person wants on the computer.
+`sn.out.write` writes text files into `EXPORT/SuperRunner/Outputs/<script>/` when the run ends without an
+error. Good for indexes and lists the person wants to read or keep.
+
+- **Write `.txt`.** The Supernote's text editor opens only `.txt` files, and SuperRunner's Outputs tab shows
+  every output as plain text, line by line. Markdown goes into a `.txt` as it is (`report.txt`, not
+  `report.md` or `report.md.txt`): Obsidian sync turns `.txt` into `.md`. Keep lines short and the Markdown
+  simple, so it reads well as plain text.
+- Use another extension (any, like `.csv`, `.json`, `.html`) only when the person asks for it or the file is
+  for another program, such as a `.csv` for a spreadsheet.
+- A script can be saved as `name.js.txt` so the person can open and edit it in the Supernote's text editor.
+  Offer that when they want to change a script on the device. `.js` and `.js.txt` both run.

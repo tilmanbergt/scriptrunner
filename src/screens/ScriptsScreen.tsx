@@ -3,7 +3,7 @@
  * EXPORT/SuperRunner/Scripts on the left, the selected one on the right with what it declares, its
  * source and Run. Each script is checked against the runner policy (design-runner-policy.md §5.1):
  * one that needs more than allowed says what, and Run is disabled. Lists page, they never scroll.
- * The source is fully readable: long lines wrap. A script with `// @param` lines shows Run… instead
+ * The source is fully readable: long lines wrap into rows of their own (ui/WrappedTextView.tsx). A script with `// @param` lines shows Run… instead
  * of Run, which opens its settings (design-script-parameters.md §8, step 1). Two tabs split the person's
  * scripts from the bundled examples in Scripts/Examples (technical-design-examples-and-parsing.md §7).
  */
@@ -11,13 +11,16 @@ import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import CountTabs from '../ui/CountTabs';
 import PagedSection from '../ui/PagedSection';
+import WrappedTextView from '../ui/WrappedTextView';
 import PillButton from '../ui/PillButton';
 import StatusLine from '../ui/StatusLine';
 import {FONT, SPACING, useThemeColors} from '../ui/theme';
 import {describeExcess, Fit, fitsPolicy} from '../domain/policy';
 import {describeDeclared} from '../domain/params';
 import {Rights, storageRelative} from '../domain/rights';
-import {clockTime} from '../domain/runLogFormat';
+import {clockTime, scriptSlug} from '../domain/runLogFormat';
+import {splitName} from '../domain/fileKinds';
+import {splitLines} from '../domain/textRows';
 import {displayPath, fileName, SCRIPTS_FOLDER} from '../supernote/devicePaths';
 import {EXAMPLES_FOLDER} from '../domain/limits';
 import {getCurrentFile, isNotePath} from '../supernote/hostContext';
@@ -60,6 +63,13 @@ function isNew(s: ScriptEntry): boolean {
   return s.sha256 !== null && !hasRunBefore(s.file, s.sha256);
 }
 
+/** The other spelling of the same script in the same folder ("a.js" for "a.js.txt"): both share one output folder. */
+function twinOf(s: ScriptEntry, all: ScriptEntry[]): ScriptEntry | null {
+  const folder = s.file.slice(0, s.file.lastIndexOf('/') + 1);
+  const slug = scriptSlug(s.file);
+  return all.find(o => o.file !== s.file && o.file.slice(0, o.file.lastIndexOf('/') + 1) === folder && scriptSlug(o.file) === slug) ?? null;
+}
+
 type Group = 'mine' | 'examples';
 
 /** The tab last shown, kept while SuperRunner runs (the screen is rebuilt on every return to it); null: not chosen yet. */
@@ -79,15 +89,6 @@ function defaultGroup(all: ScriptEntry[]): Group {
 const WARNINGS_SHOWN = 2;
 
 const ROW_HEIGHT = 64;
-/** Source rows wrap: one line of code is this high, and about this many characters fit on it. */
-const SOURCE_LINE_HEIGHT = 20;
-const SOURCE_CHARS_PER_LINE = 60;
-
-/** The height a source line takes once wrapped; over-predicting leaves a small gap, never a cut line. */
-function sourceRowHeight(r: {text: string}): number {
-  const chars = r.text.replace(/\t/g, '  ').length;
-  return Math.max(1, Math.ceil(chars / SOURCE_CHARS_PER_LINE)) * SOURCE_LINE_HEIGHT + 2;
-}
 
 export default function ScriptsScreen({onRun, onFill, lastRuns, running, onOpenSettings}: Props): React.JSX.Element {
   const {textColor, borderColor} = useThemeColors();
@@ -143,7 +144,8 @@ export default function ScriptsScreen({onRun, onFill, lastRuns, running, onOpenS
   };
 
   const current = scripts.find(s => s.file === selected) ?? null;
-  const sourceLines = useMemo(() => (current?.source ?? '').replace(/\r\n/g, '\n').split('\n'), [current]);
+  const sourceLines = useMemo(() => splitLines(current?.source ?? '').map(text => ({text})), [current]);
+  const twin = current ? twinOf(current, scripts) : null;
   const currentFit = current ? fitOf(current.rights, note) : null;
   const blocked = currentFit?.kind === 'exceeds';
 
@@ -185,7 +187,10 @@ export default function ScriptsScreen({onRun, onFill, lastRuns, running, onOpenS
             return (
               <Pressable onPress={() => setSelected(s.file)} style={[styles.row, {borderColor}, on && styles.rowOn]}>
                 <View style={styles.rowText}>
-                  <Text style={[styles.rowName, on && styles.onText]} numberOfLines={1}>{s.name}</Text>
+                  <Text style={[styles.rowName, on && styles.onText]} numberOfLines={1}>
+                    {s.name}
+                    {splitName(s.file).viaTxt ? <Text style={[styles.rowDesc, on && styles.onText]}>  .txt</Text> : null}
+                  </Text>
                   <Text style={[styles.rowDesc, on && styles.onText]} numberOfLines={1}>
                     {rowCaption(s, fit)}
                   </Text>
@@ -223,6 +228,9 @@ export default function ScriptsScreen({onRun, onFill, lastRuns, running, onOpenS
               {current.params.length ? ` · ${current.params.length} setting${current.params.length === 1 ? '' : 's'} to fill in` : ''}
             </Text>
             {current.example ? <StatusLine text={exampleHint(current)} /> : null}
+            {twin ? (
+              <StatusLine text={`${fileName(current.file)} and ${fileName(twin.file)} both exist and share the output folder Outputs/${scriptSlug(current.file)}.`} />
+            ) : null}
             {current.desc ? <Text style={styles.desc}>{current.desc}</Text> : null}
             <View style={[styles.facts, {borderColor}]}>
               <Fact label="Runs on" value={note ? fileName(note) : 'no note open'} strong />
@@ -255,18 +263,12 @@ export default function ScriptsScreen({onRun, onFill, lastRuns, running, onOpenS
               </>
             ) : null}
             <View style={styles.source}>
-              <PagedSection<{n: number; text: string}>
+              <WrappedTextView
                 header="Script"
-                rows={sourceLines.map((text, i) => ({n: i + 1, text}))}
-                rowHeight={sourceRowHeight}
+                lines={sourceLines}
+                lineNumbers
                 resetKey={current.file}
                 heightKey="scripts:source"
-                renderRow={r => (
-                  <View style={[styles.codeRow, {height: sourceRowHeight(r)}]}>
-                    <Text style={styles.lineNo}>{r.n}</Text>
-                    <Text style={styles.code}>{r.text}</Text>
-                  </View>
-                )}
                 textColor={textColor}
                 borderColor={borderColor}
               />
@@ -301,7 +303,8 @@ function emptyHint(group: Group, exampleCount: number): string {
 }
 
 function exampleHint(s: ScriptEntry): string {
-  const copy = 'To change it, copy it from Scripts/Examples to Scripts (file manager) and edit the copy on a computer.';
+  const copy =
+    'To change it, copy it from Scripts/Examples to Scripts (file manager) and edit the copy, or name the copy ….js.txt to edit it in the Supernote\'s text editor.';
   return isBundledExample(s.file, s.sha256)
     ? `Example: replaced when SuperRunner is updated. ${copy}`
     : `Example, changed since SuperRunner wrote it: it will be replaced when SuperRunner is updated. ${copy}`;
@@ -339,8 +342,5 @@ const styles = StyleSheet.create({
   desc: {fontSize: FONT.medium, color: '#000000', marginTop: SPACING.sm, lineHeight: 26},
   rights: {fontSize: FONT.small, color: '#000000', paddingVertical: 4, lineHeight: 20},
   source: {flex: 1, minHeight: 120},
-  codeRow: {flexDirection: 'row', alignItems: 'flex-start'},
-  code: {flex: 1, fontFamily: 'monospace', fontSize: 14, lineHeight: SOURCE_LINE_HEIGHT, color: '#000000'},
-  lineNo: {width: 34, marginRight: SPACING.sm, textAlign: 'right', fontFamily: 'monospace', fontSize: 14, lineHeight: SOURCE_LINE_HEIGHT, color: '#767676'},
   actions: {flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', marginTop: SPACING.md},
 });

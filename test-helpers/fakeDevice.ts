@@ -64,6 +64,10 @@ export const device = {
   policyWrites: 0,
   /** EXPORT/SuperRunner/Outputs: "<folder>/<name>" → text. */
   outputs: new Map<string, string>(),
+  /** Modified time per output ("<folder>/<name>"): the order of writes. */
+  outputTimes: new Map<string, number>(),
+  /** readOwnFile calls. */
+  ownReads: 0,
   /** EXPORT/SuperRunner/Undo: name → JSON. */
   undo: new Map<string, string>(),
   failUndo: false,
@@ -112,6 +116,8 @@ export const device = {
     this.failExample = null;
     this.scriptReads = 0;
     this.outputs = new Map();
+    this.outputTimes = new Map();
+    this.ownReads = 0;
     this.listings = 0;
     this.keywordReads = 0;
     this.failKeywordInsert = null;
@@ -338,9 +344,10 @@ export const fakeNoteAPI = {
   },
 };
 
-const SCRIPT_NAME = /^[A-Za-z0-9 ._-]{1,80}\.js$/;
+/** Bundled examples are written as "name.js" only (SuperRunnerPaths.EXAMPLE_SCRIPT_NAME). */
+const EXAMPLE_SCRIPT_NAME = /^[A-Za-z0-9 ._-]{1,80}\.js$/;
 /** Scripts/ and Scripts/Examples/ (SuperRunnerPaths.scriptFile). */
-const SCRIPT_FILE = /^(Examples\/)?(?!\.)[A-Za-z0-9 ._-]{1,80}\.js$/;
+const SCRIPT_FILE = /^(Examples\/)?(?!\.)[A-Za-z0-9 ._-]{1,80}\.js(\.txt)?$/;
 const EXAMPLE_DATA_NAME = /^[A-Za-z0-9 _-][A-Za-z0-9 ._-]{0,79}\.(txt|md|csv|json)$/;
 /** A number that changes with the text: the fake's modified time of a script. */
 function contentStamp(text: string): number {
@@ -349,6 +356,8 @@ function contentStamp(text: string): number {
   return h;
 }
 
+/** EXPORT/SuperRunner/Data in `device.files`. */
+export const DATA_ROOT = '/storage/emulated/0/EXPORT/SuperRunner/Data';
 /** Where Data/Examples files land in `device.files`. */
 export const DATA_EXAMPLES = '/storage/emulated/0/EXPORT/SuperRunner/Data/Examples';
 const LOG_NAME = /^\d{4}-\d{2}-\d{2}_\d{4}_[a-z0-9-]{1,60}\.log$/;
@@ -414,17 +423,18 @@ export const fakeSuperRunnerFile = {
   },
   writeOutput: async (folder: string, name: string, text: string) => {
     if (needs(WRITE)) {throw new Error('no WRITE permission');}
-    if (!/^[A-Za-z0-9 _-]{1,60}$/.test(folder) || !/^[A-Za-z0-9 _-][A-Za-z0-9 ._-]{0,79}\.(txt|md|csv|json)$/.test(name)) {
+    if (!/^[A-Za-z0-9 _-]{1,60}$/.test(folder) || !/^[A-Za-z0-9_-][A-Za-z0-9 ._-]{0,79}\.[A-Za-z0-9]{1,10}$/.test(name)) {
       throw new Error(`not an output name SuperRunner accepts: ${folder}/${name}`);
     }
     device.outputs.set(`${folder}/${name}`, text);
+    device.outputTimes.set(`${folder}/${name}`, 1_000_000 + device.outputTimes.size + device.writes.length);
     device.writes.push(`out:${folder}/${name}`);
     return text.length;
   },
   /** SuperRunnerFileModule.writeExample: Scripts/Examples/<name> (key "Examples/<name>" in `scripts`) or Data/Examples/<name>. */
   writeExample: async (kind: string, name: string, text: string) => {
     if (needs(WRITE)) {throw new Error('no WRITE permission');}
-    const allowed = kind === 'script' ? SCRIPT_NAME.test(name) && !name.startsWith('.') : kind === 'data' ? EXAMPLE_DATA_NAME.test(name) : false;
+    const allowed = kind === 'script' ? EXAMPLE_SCRIPT_NAME.test(name) && !name.startsWith('.') : kind === 'data' ? EXAMPLE_DATA_NAME.test(name) : false;
     if (!allowed) {throw new Error(`not an example SuperRunner writes: ${kind}/${name}`);}
     if (device.failExample === name) {throw new Error('disk full');}
     if (kind === 'script') {device.scripts.set(`Examples/${name}`, text);} else {device.files.set(`${DATA_EXAMPLES}/${name}`, text);}
@@ -471,6 +481,32 @@ export const fakeSuperRunnerFile = {
     if (text === undefined) {throw new Error(`no such file: ${relative}`);}
     if (text.length > 1024 * 1024) {throw new Error(`${relative} is larger than 1 MB`);}
     return text;
+  },
+  /** SuperRunnerFileModule.listOwnFiles: Data/ (from `files`) or Outputs/ (from `outputs`), paths relative to the area. */
+  listOwnFiles: async (area: string) => {
+    if (needs(READ)) {throw new Error('no READ permission');}
+    if (area === 'data') {
+      const prefix = `${DATA_ROOT}/`;
+      const files = [...device.files.entries()]
+        .filter(([p]) => p.startsWith(prefix) && !p.slice(prefix.length).split('/').some(s => s.startsWith('.')))
+        .map(([p, t]) => ({path: p.slice(prefix.length), size: t.length, mtimeMs: 1}));
+      return {files, more: 0};
+    }
+    if (area === 'outputs') {
+      const files = [...device.outputs.entries()].map(([p, t]) => ({path: p, size: t.length, mtimeMs: device.outputTimes.get(p) ?? 1}));
+      return {files, more: 0};
+    }
+    throw new Error(`not an area: ${area}`);
+  },
+  /** SuperRunnerFileModule.readOwnFile. */
+  readOwnFile: async (area: string, path: string, maxBytes: number) => {
+    if (needs(READ)) {throw new Error('no READ permission');}
+    if (path.split('/').some(s => s === '..' || s === '' || s.startsWith('.'))) {throw new Error(`not a file in ${area}: ${path}`);}
+    const text = area === 'data' ? device.files.get(`${DATA_ROOT}/${path}`) : area === 'outputs' ? device.outputs.get(path) : undefined;
+    if (text === undefined) {throw new Error(`no such file: ${path}`);}
+    device.ownReads++;
+    const limit = Math.min(maxBytes, 1024 * 1024);
+    return {text: text.slice(0, limit), size: text.length, mtimeMs: 1, truncated: text.length > limit, binary: text.slice(0, 8192).includes('\u0000')};
   },
   statNote: async (path: string) => {
     const n = device.notes.get(path);

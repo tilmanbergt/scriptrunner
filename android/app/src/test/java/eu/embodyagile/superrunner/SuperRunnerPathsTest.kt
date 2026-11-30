@@ -94,7 +94,7 @@ class SuperRunnerPathsTest {
     fun outputFilesStayInTheirFolder() {
         File(root, "Outputs/keyword-index").mkdirs()
         assertEquals(File(root.canonicalFile, "Outputs/keyword-index/index.csv"), paths.outputFile("keyword-index", "index.csv"))
-        for ((folder, name) in listOf("../Logs" to "x.txt", "a/b" to "x.txt", "x" to "../x.txt", "x" to "x.js", "x" to ".hidden.txt", "x" to "a/b.txt", " x" to "a.txt", "" to "a.txt")) {
+        for ((folder, name) in listOf("../Logs" to "x.txt", "a/b" to "x.txt", "x" to "../x.txt", "x" to "noext", "x" to "a.toolongext12", "x" to ".hidden.txt", "x" to "a/b.txt", " x" to "a.txt", "" to "a.txt")) {
             assertThrows(SecurityException::class.java) { paths.outputFile(folder, name) }
         }
     }

@@ -64,3 +64,31 @@ test('a broken script stays marked without being read again', async () => {
   expect((await files()).find(f => f.startsWith('broken.js'))).toMatch(/broken\.js Broken \(/);
   expect(device.scriptReads).toBe(reads);
 });
+
+describe('.js.txt scripts (files design §4, F2–F4)', () => {
+  test('F2 a .js.txt script is listed under its name; a .js of the same name is listed too', async () => {
+    device.scripts.set('find.js.txt', '// @name Find\nsn.log(1);\n');
+    device.scripts.set('find.js', '// @name Find (js)\nsn.log(1);\n');
+    expect(await files()).toEqual(['find.js Find (js)', 'find.js.txt Find', 'one.js One', 'two.js Two']);
+  });
+
+  test('F3 a byte-order mark and CRLF line ends: the header still reads, the line numbers stay right', async () => {
+    device.scripts.set('bom.js.txt', '﻿// @name With BOM\r\n// @desc From the editor\r\nsn.log(1);\r\nfoo(;\r\n');
+    const c = await loadCatalog();
+    if (!c.ok) {throw new Error(c.message);}
+    const s = c.scripts.find(x => x.file === 'bom.js.txt')!;
+    expect(s.name).toBe('With BOM');
+    expect(s.desc).toBe('From the editor');
+    expect(s.problem).toMatch(/line 4/);
+  });
+
+  test('F4 the same script saved again with other line ends counts as changed', async () => {
+    device.scripts.set('ed.js.txt', '// @name Ed\nsn.log(1);\n');
+    const first = (await loadCatalog());
+    const before = first.ok ? first.scripts.find(s => s.file === 'ed.js.txt')!.sha256 : null;
+    device.scripts.set('ed.js.txt', '// @name Ed\r\nsn.log(1);\r\n');
+    const second = await loadCatalog();
+    const after = second.ok ? second.scripts.find(s => s.file === 'ed.js.txt')!.sha256 : null;
+    expect(after).not.toBe(before);
+  });
+});

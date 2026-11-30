@@ -24,10 +24,13 @@ export function clockTime(ms: number): string {
   return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
-/** "frame-every-page" from "Frame Every Page.js": lower case, runs of other characters → "-". */
+/**
+ * "frame-every-page" from "Frame Every Page.js" (or "….js.txt"): lower case, runs of other characters
+ * → "-". "a.js" and "a.js.txt" get the same slug, so they share an output folder.
+ */
 export function scriptSlug(fileName: string): string {
   const slug = fileName
-    .replace(/\.js$/i, '')
+    .replace(/\.js(\.txt)?$/i, '')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')

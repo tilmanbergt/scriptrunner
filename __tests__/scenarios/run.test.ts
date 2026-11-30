@@ -459,11 +459,27 @@ describe('output files and results (O1, O3, O4)', () => {
     expect(device.outputs.size).toBe(0);
   });
 
+  test('F5 any extension: html, json with a dot in the name, upper case', async () => {
+    device.scripts.set('out.js', 'sn.out.write("report.html", "<p>x</p>"); sn.out.write("a.b.json", "{}"); sn.out.write("x.TXT", "x");');
+    await startRun('out.js');
+    expect(getRunState()!.message).toBeNull();
+    expect([...device.outputs.keys()].sort()).toEqual(['out/a.b.json', 'out/report.html', 'out/x.TXT']);
+  });
+
+  test('F2 a .js.txt script runs and writes into the same folder as its .js twin', async () => {
+    device.scripts.set('report.js.txt', '\uFEFF// @name Report\r\nsn.out.write("a.txt", "x");\r\n');
+    await startRun('report.js.txt');
+    expect(getRunState()!.message).toBeNull();
+    expect([...device.outputs.keys()]).toEqual(['report/a.txt']);
+  });
+
   test('O3 names and folders: undeclared folder, bad names and limits throw naming the line', async () => {
     const cases: Array<[string, RegExp]> = [
       ['sn.out.write("a.txt", "x", { folder: "shared" });', /line 1: .*folder "shared" isn't declared: add \/\/ @output folder:shared/],
       ['sn.out.write("../a.txt", "x");', /isn't an output file name/],
-      ['sn.out.write("a.js", "x");', /isn't an output file name/],
+      ['sn.out.write("noext", "x");', /isn't an output file name/],
+      ['sn.out.write(".hidden.txt", "x");', /isn't an output file name/],
+      ['sn.out.write("a.toolongext12", "x");', /isn't an output file name/],
       ['sn.out.write("a.txt", 5);', /the text must be a string/],
       ['for (let i = 0; i < 21; i++) sn.out.write(`f${i}.txt`, "x");', /more than 20 output files/],
       ['sn.out.write("big.txt", "x".repeat(6 * 1024 * 1024));', /larger than 5 MB/],

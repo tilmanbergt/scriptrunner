@@ -21,5 +21,5 @@ for (let page = 1; page <= note.pageCount; page++) {
   }
 }
 sn.out.write('text-boxes.csv', csv.join('\n') + '\n');
-sn.out.write('text-boxes.md', md.join('\n') + '\n');
+sn.out.write('text-boxes.txt', md.join('\n') + '\n');
 sn.log(`${csv.length - 1} text boxes in ${note.name}.`);

@@ -12,6 +12,8 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import CountTabs from '../ui/CountTabs';
 import PagedSection from '../ui/PagedSection';
+import WrappedTextView from '../ui/WrappedTextView';
+import {TextLine} from '../domain/textRows';
 import PillButton from '../ui/PillButton';
 import StatusLine from '../ui/StatusLine';
 import {FONT, SPACING, useThemeColors} from '../ui/theme';
@@ -45,6 +47,8 @@ interface Props {
   /** After "Go to p. N": close the panel so the note shows. */
   onShowNote: () => void;
   onOpenSettings: () => void;
+  /** Opens the Outputs tab at a file the run wrote ("find-pages/report.txt"). */
+  onOpenOutput: (path: string) => void;
 }
 
 type Tab = 'log' | 'changes' | 'results';
@@ -56,7 +60,6 @@ const SECTION_HEIGHT = 40;
 /** The running head (time, pages read) is redrawn this often even when no log line comes. */
 const RUNNING_TICK_MS = 1000;
 const DETAILS_WIDTH = 300;
-const LOG_CHARS_PER_LINE = 95;
 
 /**
  * While a script runs, the Log tab shows only its newest lines: paging the whole log on every redraw
@@ -65,17 +68,16 @@ const LOG_CHARS_PER_LINE = 95;
  */
 const LIVE_LOG_LINES = 40;
 
-/** Row heights per line, computed once (a line never changes). */
-const logHeights = new WeakMap<RunLogLine, number>();
+/** Each log line as text to show, made once (a line never changes); the viewer wraps it into rows. */
+const logTexts = new WeakMap<RunLogLine, TextLine>();
 
-function logRowHeight(line: RunLogLine): number {
-  let h = logHeights.get(line);
-  if (h === undefined) {
-    const chars = formatRunLogLine(line).length;
-    h = 24 + Math.max(0, Math.ceil(chars / LOG_CHARS_PER_LINE) - 1) * 19;
-    logHeights.set(line, h);
+function logText(line: RunLogLine): TextLine {
+  let t = logTexts.get(line);
+  if (t === undefined) {
+    t = {text: formatRunLogLine(line), tone: line.kind === 'error' ? 'bold' : line.kind === 'trace' ? 'muted' : 'plain'};
+    logTexts.set(line, t);
   }
-  return h;
+  return t;
 }
 
 /** Re-renders on run changes, but at most every SCREEN_FLUSH_MS, each time with an e-ink refresh. */
@@ -193,7 +195,7 @@ function Details({change, total, result}: {change: Change; total: number; result
   );
 }
 
-export default function LastRunScreen({onRunAgain, onDone, onShowNote, onOpenSettings}: Props): React.JSX.Element {
+export default function LastRunScreen({onRunAgain, onDone, onShowNote, onOpenSettings, onOpenOutput}: Props): React.JSX.Element {
   const {textColor, borderColor} = useThemeColors();
   const run = useThrottledRun();
   const [tab, setTab] = useState<Tab>('log');
@@ -266,15 +268,17 @@ export default function LastRunScreen({onRunAgain, onDone, onShowNote, onOpenSet
         />
       ) : null}
 
-      {run.outputs ? (
-        <StatusLine
-          text={[
-            run.outputs.written.length ? `Wrote ${run.outputs.written.map(w => `EXPORT/SuperRunner/${w.path}`).join(', ')}.` : '',
-            run.outputs.problem ? `${run.outputs.problem}.` : '',
-          ].filter(Boolean).join(' ')}
-          strong={!!run.outputs.problem}
-        />
+      {run.outputs?.written.length ? (
+        <View style={styles.outputs}>
+          <Text style={styles.caption}>Wrote </Text>
+          {run.outputs.written.map(w => (
+            <Pressable key={w.path} onPress={() => onOpenOutput(w.path.replace(/^Outputs\//, ''))} hitSlop={6} accessibilityRole="link">
+              <Text style={styles.outputLink}>EXPORT/SuperRunner/{w.path}</Text>
+            </Pressable>
+          ))}
+        </View>
       ) : null}
+      {run.outputs?.problem ? <StatusLine text={`${run.outputs.problem}.`} strong /> : null}
 
       <CountTabs<Tab>
         tabs={[
@@ -325,20 +329,16 @@ export default function LastRunScreen({onRunAgain, onDone, onShowNote, onOpenSet
             borderColor={borderColor}
           />
         ) : tab === 'log' ? (
-          <PagedSection<RunLogLine>
+          <WrappedTextView
             header={
               running && lines.length > LIVE_LOG_LINES
                 ? `Log: newest ${LIVE_LOG_LINES} of ${lines.length} lines (all of them when the run ends)`
                 : run.log.saveState === 'saved' ? `Saved: ${displayPath(LOGS_FOLDER)}/${run.log.fileName}` : 'Log'
             }
-            rows={logRows}
-            rowHeight={logRowHeight}
+            lines={logRows.map(logText)}
             resetKey={`${run.runId}:${running ? 'live' : 'all'}`}
-            jumpTo={{key: `${run.runId}:${lines.length}`, index: Math.max(0, logRows.length - 1)}}
+            jumpToEndKey={`${run.runId}:${lines.length}`}
             heightKey="lastRun:log"
-            renderRow={l => (
-              <Text style={[styles.logLine, l.kind === 'error' && styles.bold, l.kind === 'trace' && styles.trace]}>{formatRunLogLine(l)}</Text>
-            )}
             textColor={textColor}
             borderColor={borderColor}
           />
@@ -525,9 +525,9 @@ const styles = StyleSheet.create({
   badge: {fontSize: FONT.small, fontWeight: '700', borderWidth: 2, borderColor: '#000000', borderRadius: 14, paddingHorizontal: 10, paddingVertical: 3},
   badgeFilled: {backgroundColor: '#000000', color: '#ffffff'},
   list: {flex: 1},
-  logLine: {fontFamily: 'monospace', fontSize: 14, color: '#000000', paddingVertical: 2},
+  outputs: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', paddingVertical: SPACING.xs},
+  outputLink: {fontSize: FONT.small, fontWeight: '700', color: '#000000', textDecorationLine: 'underline', marginRight: SPACING.md},
   bold: {fontWeight: '700'},
-  trace: {color: '#555555'},
   changesArea: {flex: 1, flexDirection: 'row'},
   changeList: {flex: 1},
   detailsPane: {width: DETAILS_WIDTH, borderLeftWidth: 1, paddingLeft: SPACING.md, marginLeft: SPACING.md},

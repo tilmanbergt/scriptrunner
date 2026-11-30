@@ -13,6 +13,10 @@ import FolderPicker, {Allowed} from '../ui/FolderPicker';
 import PagedSection from '../ui/PagedSection';
 import PillButton from '../ui/PillButton';
 import StatusLine from '../ui/StatusLine';
+import WrappedTextView from '../ui/WrappedTextView';
+import {splitLines, TextLine, textProblem} from '../domain/textRows';
+import {readTextFile} from '../supernote/superRunnerFile';
+import {errorMessage} from '../utils/errorMessage';
 import {FONT, SPACING, useThemeColors} from '../ui/theme';
 import {PARAM_FILE_TYPES} from '../domain/limits';
 import {
@@ -95,6 +99,28 @@ export default function ParamsScreen({script, onBack, onRun, onClose, onOpenSett
   const set = (name: string, v: ParamValues[string]) => setValues(prev => ({...prev, [name]: v}));
 
   const selectedDef = placeDefs.find(d => d.name === selected) ?? null;
+  const selectedValue = selectedDef ? String(values[selectedDef.name] ?? '') : '';
+  /** The picked file shown as text in the picker column (View), instead of the picker. */
+  const [viewing, setViewing] = useState(false);
+  const [viewed, setViewed] = useState<{ok: true; lines: TextLine[]} | {ok: false; message: string} | null>(null);
+  useEffect(() => setViewing(false), [selected]);
+  useEffect(() => {
+    if (!viewing || !selectedValue) {return;}
+    let alive = true;
+    setViewed(null);
+    readTextFile(selectedValue)
+      .then(text => {
+        if (!alive) {return;}
+        const problem = textProblem(text);
+        setViewed(problem === 'binary' ? {ok: false, message: "This file isn't text and can't be shown here."} : {ok: true, lines: problem === 'empty' ? [] : splitLines(text).map(t => ({text: t}))});
+      })
+      .catch(e => {
+        if (alive) {setViewed({ok: false, message: `Couldn't read it: ${errorMessage(e)}`});}
+      });
+    return () => {
+      alive = false;
+    };
+  }, [viewing, selectedValue]);
   const isAllowed = useCallback(
     (path: string): Allowed => {
       if (!selectedDef) {return {ok: true};}
@@ -238,8 +264,36 @@ export default function ParamsScreen({script, onBack, onRun, onClose, onOpenSett
               borderColor={borderColor}
             />
           </View>
-          {selectedDef ? (
+          {selectedDef && viewing && selectedValue ? (
             <View style={[styles.picker, {borderColor}]}>
+              <View style={styles.viewBar}>
+                <Text style={styles.label} numberOfLines={1}>{selectedValue.slice(selectedValue.lastIndexOf('/') + 1)}</Text>
+                <PillButton label="‹ Back to picker" onPress={() => setViewing(false)} textColor={textColor} borderColor={borderColor} />
+              </View>
+              {viewed === null ? (
+                <Text style={styles.muted}>Loading…</Text>
+              ) : viewed.ok ? (
+                <WrappedTextView
+                  header={`${viewed.lines.length} line${viewed.lines.length === 1 ? '' : 's'}`}
+                  lines={viewed.lines}
+                  resetKey={selectedValue}
+                  heightKey="params:view"
+                  emptyHint="Empty file."
+                  textColor={textColor}
+                  borderColor={borderColor}
+                />
+              ) : (
+                <StatusLine text={viewed.message} strong />
+              )}
+            </View>
+          ) : selectedDef ? (
+            <View style={[styles.picker, {borderColor}]}>
+              {selectedDef.type === 'file' && selectedValue ? (
+                <View style={styles.viewBar}>
+                  <Text style={styles.muted} numberOfLines={1}>Picked: {selectedValue.slice(selectedValue.lastIndexOf('/') + 1)}</Text>
+                  <PillButton label="View" onPress={() => setViewing(true)} textColor={textColor} borderColor={borderColor} />
+                </View>
+              ) : null}
               <FolderPicker
                 key={selectedDef.name}
                 mode={selectedDef.type as 'folder' | 'note' | 'file'}
@@ -333,5 +387,6 @@ const styles = StyleSheet.create({
   rightsWhat: {flex: 1, fontSize: FONT.small, color: '#000000'},
   bold: {fontWeight: '700'},
   fits: {fontSize: FONT.small, color: '#000000', borderTopWidth: 1, borderColor: '#dddddd', marginTop: SPACING.xs, paddingTop: SPACING.xs},
+  viewBar: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: SPACING.sm},
   actions: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: SPACING.base},
 });

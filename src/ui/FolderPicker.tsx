@@ -16,6 +16,7 @@ import PillButton from './PillButton';
 import StatusLine from './StatusLine';
 import {FONT, SPACING, useThemeColors} from './theme';
 import {listFolderFiles, listNoteFolders} from '../supernote/superRunnerFile';
+import {INNER_EXTS, matchesAccept} from '../domain/fileKinds';
 import {errorMessage} from '../utils/errorMessage';
 import {requestEinkRefresh} from '../utils/screenRefresh';
 
@@ -73,7 +74,12 @@ export default function FolderPicker({mode, exts, root, start, title, caption, i
     setProblem(null);
     try {
       const dirs = (await listNoteFolders(p)).map((name): Row => ({kind: 'dir', name}));
-      const files = mode !== 'folder' && p !== '' ? (await listFolderFiles(p, exts ?? [])).map((f): Row => ({kind: 'file', name: f.name})) : [];
+      // "map.csv.txt" is a .csv file too: .txt files are listed and filtered by matchesAccept (files design §3).
+      const wanted = exts ?? [];
+      const native = mode === 'file' && wanted.some(x => INNER_EXTS.includes(x)) && !wanted.includes('txt') ? [...wanted, 'txt'] : wanted;
+      const files = mode !== 'folder' && p !== ''
+        ? (await listFolderFiles(p, native)).filter(f => mode !== 'file' || matchesAccept(f.name, wanted)).map((f): Row => ({kind: 'file', name: f.name}))
+        : [];
       setRows([...dirs, ...files]);
     } catch (e) {
       setRows([]);

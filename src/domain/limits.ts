@@ -16,8 +16,12 @@ export const MAX_CHANGES = 5000;
 export const MAX_OUTPUT_FILES = 20;
 export const MAX_OUTPUT_BYTES = 5 * 1024 * 1024;
 
-/** Output file names: letters, digits, space, `.`, `-`, `_`; ending in .txt, .md, .csv or .json. */
-export const OUTPUT_FILE_NAME = /^[A-Za-z0-9 _-][A-Za-z0-9 ._-]{0,79}\.(txt|md|csv|json)$/;
+/**
+ * Output file names: letters, digits, space, `.`, `-`, `_`, not starting with a dot or a space, with an
+ * extension of 1 to 10 letters or digits (technical-design-files-on-device.md §5). Any extension; .txt is
+ * the one the Supernote's text editor opens.
+ */
+export const OUTPUT_FILE_NAME = /^[A-Za-z0-9_-][A-Za-z0-9 ._-]{0,79}\.[A-Za-z0-9]{1,10}$/;
 
 /** Output folder names below EXPORT/SuperRunner/Outputs/ (one level). */
 export const OUTPUT_FOLDER_NAME = /^[A-Za-z0-9 _-]{1,60}$/;
@@ -58,6 +62,10 @@ export const DATA_FOLDER = 'EXPORT/SuperRunner/Data';
  * (technical-design-examples-and-parsing.md §5). Same name as SuperRunnerPaths.EXAMPLES.
  */
 export const EXAMPLES_FOLDER = 'Examples';
+
+/** The Data and Outputs tabs: the most of a file they read and show, and the most files they list. */
+export const VIEW_MAX_BYTES = 1024 * 1024;
+export const OWN_FILES_MAX = 1000;
 
 /** Scripts whose last parameter values settings.json keeps (oldest dropped first). */
 export const LAST_PARAMS_MAX = 100;

@@ -22,13 +22,16 @@ class SuperRunnerPaths(root: File) {
     val data: File = File(this.root, "Data")
 
     companion object {
-        val SCRIPT_NAME = Regex("^[A-Za-z0-9 ._-]{1,80}\\.js$")
+        /** "name.js", or "name.js.txt" so the Supernote's text editor opens it (technical-design-files-on-device.md §4). */
+        val SCRIPT_NAME = Regex("^[A-Za-z0-9 ._-]{1,80}\\.js(\\.txt)?$")
+        /** Bundled examples are always written as "name.js". */
+        val EXAMPLE_SCRIPT_NAME = Regex("^[A-Za-z0-9 ._-]{1,80}\\.js$")
         /**
          * The one subfolder of Scripts/ and Data/ SuperRunner reads and writes: the bundled examples, always
          * overwritten (technical-design-examples-and-parsing.md §5.2). Same name as src/domain/limits.ts.
          */
         const val EXAMPLES = "Examples"
-        /** Example data files: the names output files may have (same pattern as OUTPUT_NAME). */
+        /** Example data files: .txt, .md, .csv or .json. */
         val EXAMPLE_DATA_NAME = Regex("^[A-Za-z0-9 _-][A-Za-z0-9 ._-]{0,79}\\.(txt|md|csv|json)$")
         val LOG_NAME = Regex("^\\d{4}-\\d{2}-\\d{2}_\\d{4}_[a-z0-9-]{1,60}\\.log$")
         const val MAX_SCRIPT_BYTES = 256L * 1024
@@ -40,7 +43,8 @@ class SuperRunnerPaths(root: File) {
         val UNDO_NAME = Regex("^\\d{4}-\\d{2}-\\d{2}_\\d{4}_[a-z0-9-]{1,60}\\.json$")
         // Same patterns as src/domain/limits.ts.
         val OUTPUT_FOLDER = Regex("^[A-Za-z0-9 _-]{1,60}$")
-        val OUTPUT_NAME = Regex("^[A-Za-z0-9 _-][A-Za-z0-9 ._-]{0,79}\\.(txt|md|csv|json)$")
+        /** Any extension of 1 to 10 letters or digits (technical-design-files-on-device.md §5). */
+        val OUTPUT_NAME = Regex("^[A-Za-z0-9_-][A-Za-z0-9 ._-]{0,79}\\.[A-Za-z0-9]{1,10}$")
         val PLUGIN_ID = Regex("^[a-z0-9]{8,32}$")
 
         /**
@@ -114,6 +118,33 @@ class SuperRunnerPaths(root: File) {
             return out.sortedBy { it.path }
         }
 
+        /** Files the Data and Outputs tabs list and show (technical-design-files-on-device.md §7). */
+        const val MAX_OWN_FILES = 1000
+        const val MAX_OWN_DEPTH = 3
+        const val MAX_VIEW_BYTES = 1024 * 1024
+
+        /**
+         * Regular files below `area` (depth ≤ MAX_OWN_DEPTH), paths relative to it with "/", hidden files and
+         * folders left out, symlinks not followed out of it. At most MAX_OWN_FILES; the second value counts
+         * the files left out beyond that.
+         */
+        fun ownFilesIn(area: File): Pair<List<Pair<String, File>>, Int> {
+            val base = area.canonicalFile
+            if (!base.isDirectory) return Pair(emptyList(), 0)
+            val out = ArrayList<Pair<String, File>>()
+            var more = 0
+            val walk = base.walkTopDown().maxDepth(MAX_OWN_DEPTH)
+                .onEnter { d -> d == base || (!d.name.startsWith(".") && d.canonicalFile.path.startsWith(base.path + File.separator)) }
+            for (f in walk) {
+                if (f == base || !f.isFile || f.name.startsWith(".")) continue
+                val canonical = f.canonicalFile
+                if (!canonical.path.startsWith(base.path + File.separator)) continue
+                if (out.size >= MAX_OWN_FILES) { more++; continue }
+                out.add(Pair(f.relativeTo(base).invariantSeparatorsPath, f))
+            }
+            return Pair(out, more)
+        }
+
         fun policyFile(filesDir: File, pluginId: String): File {
             if (!PLUGIN_ID.matches(pluginId)) throw SecurityException("not a plugin ID: $pluginId")
             val dir = File(filesDir.canonicalFile, "plugin-data/$pluginId")
@@ -136,7 +167,7 @@ class SuperRunnerPaths(root: File) {
      * Data/Examples/<name> (`kind` "data", EXAMPLE_DATA_NAME), or SecurityException.
      */
     fun exampleFile(kind: String, name: String): File = when (kind) {
-        "script" -> inside(examplesIn(scripts), name, SCRIPT_NAME, "example script")
+        "script" -> inside(examplesIn(scripts), name, EXAMPLE_SCRIPT_NAME, "example script")
         "data" -> inside(examplesIn(data), name, EXAMPLE_DATA_NAME, "example data")
         else -> throw SecurityException("not a kind of example: $kind")
     }
@@ -153,6 +184,29 @@ class SuperRunnerPaths(root: File) {
             throw SecurityException("not an output folder name SuperRunner accepts: $folder")
         }
         return inside(File(outputs, folder), name, OUTPUT_NAME, "output")
+    }
+
+    /** Data/ ("data") or Outputs/ ("outputs"): the two folders the Data and Outputs tabs show, or SecurityException. */
+    fun ownArea(area: String): File = when (area) {
+        "data" -> data
+        "outputs" -> outputs
+        else -> throw SecurityException("not an area SuperRunner shows: $area")
+    }
+
+    /**
+     * A regular file below an area, from a path relative to it ("Examples/keyword-map.txt"), canonical and
+     * still below the area (no `..`, no absolute path, no hidden part, no symlink out), or SecurityException.
+     */
+    fun ownAreaFile(area: String, path: String): File {
+        val base = ownArea(area).canonicalFile
+        val segments = path.split('/')
+        if (path.isEmpty() || path.startsWith("/") || segments.size > MAX_OWN_DEPTH ||
+            segments.any { it.isEmpty() || it == "." || it == ".." || it.startsWith(".") }) {
+            throw SecurityException("not a file in $area: $path")
+        }
+        val file = File(base, path).canonicalFile
+        if (!file.path.startsWith(base.path + File.separator)) throw SecurityException("file outside $area: $path")
+        return file
     }
 
     /** settings.json in the root (a fixed name), or SecurityException if it resolves elsewhere. */

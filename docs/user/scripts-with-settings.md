@@ -16,7 +16,8 @@ lines with `// @param`. Such a script shows **Run…** instead of **Run**.
 
 A folder, note or file setting shows its value with **Change**. Tap it: the picker on the right opens at
 that value. Tap a folder to open it, **‹ Up** to go back; **Choose** takes the folder shown, a tap takes a
-note or file. Greyed entries are outside what [Settings](settings.md#what-scripts-may-do) allow.
+note or file. Greyed entries are outside what [Settings](settings.md#what-scripts-may-do) allow. A file
+setting has **View**: it shows the picked file as text; **‹ Back to picker** returns.
 
 A default of "the folder of the open note" means the folder of the note you started SuperRunner from.
 
@@ -48,7 +49,8 @@ type; the AI skill has the full grammar (see [Writing scripts](writing-scripts.m
 ## Your own data files
 
 Lists a script uses - a table of keyword spellings, words to look for - live in
-`EXPORT/SuperRunner/Data/`. Copy .csv, .json, .txt or .md files there (by USB or sync). Scripts can always
+`EXPORT/SuperRunner/Data/`. Copy .csv, .json, .txt or .md files there (by USB or sync); `map.csv.txt`
+counts as a .csv file and opens in the Supernote's text editor. The [Data](data-and-outputs.md) tab shows them. Scripts can always
 read the files there that you pick; files anywhere else need a folder allowed in Settings. Scripts never
 write into this folder.
 

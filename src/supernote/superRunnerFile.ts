@@ -1,7 +1,7 @@
 /**
  * The root-locked native file module (docs/dev/history/technical-design-mvp.md §3.5, layer L3).
  * It takes file names, not paths, and only touches files below EXPORT/SuperRunner. Scripts are named
- * "<name>.js" (Scripts/) or "Examples/<name>.js" (Scripts/Examples/, the bundled examples). Every call checks
+ * "<name>.js" or "<name>.js.txt" (Scripts/), or "Examples/<name>.js" (Scripts/Examples/, the bundled examples). Every call checks
  * the host grant first (layer L1): the host enforces FILE:READ/WRITE on native file access too (S0 §10).
  */
 import {NativeModules} from 'react-native';
@@ -53,6 +53,29 @@ interface SuperRunnerFileNative {
   readPolicy(pluginId: string): Promise<string | null>;
   writePolicy(pluginId: string, text: string): Promise<boolean>;
   writeExample(kind: ExampleKind, name: string, text: string): Promise<number>;
+  listOwnFiles(area: OwnArea): Promise<{files: OwnFileInfo[]; more: number}>;
+  readOwnFile(area: OwnArea, path: string, maxBytes: number): Promise<OwnFileText>;
+}
+
+/** The two folders the Data and Outputs tabs show: EXPORT/SuperRunner/Data and …/Outputs. */
+export type OwnArea = 'data' | 'outputs';
+
+export interface OwnFileInfo {
+  /** Relative to the area: "Examples/keyword-map.txt", "find-pages/report.txt". */
+  path: string;
+  size: number;
+  mtimeMs: number;
+}
+
+export interface OwnFileText {
+  /** The file's first bytes, decoded as UTF-8 (undecodable bytes become U+FFFD). */
+  text: string;
+  size: number;
+  mtimeMs: number;
+  /** The file is larger than what was read. */
+  truncated: boolean;
+  /** A NUL byte in its first 8 KB. */
+  binary: boolean;
 }
 
 /** Where a bundled example goes: Scripts/Examples ("script") or Data/Examples ("data"). */
@@ -96,9 +119,11 @@ export async function listScripts(): Promise<ScriptFileInfo[]> {
   return [...list].sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** A script's text, without a leading byte-order mark (the Supernote's text editor may write one). */
 export async function readScript(name: string): Promise<string> {
   if (!(await ensureFileReadPermission())) {throw new PermissionMissing('read');}
-  return call('readScript', () => native().readScript(name));
+  const text = await call('readScript', () => native().readScript(name));
+  return text.replace(/^\uFEFF/, '');
 }
 
 /**
@@ -192,6 +217,21 @@ export async function listFolderFiles(relative: string, exts: readonly string[])
   if (!(await ensureFileReadPermission())) {throw new PermissionMissing('read');}
   const list = await call('listFiles', () => native().listFiles(relative, [...exts]));
   return [...list].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/**
+ * The files below Data/ or Outputs/ (technical-design-files-on-device.md §7), at most 1 000, read-only,
+ * root-locked on the native side; `more` counts the ones left out. Needs FILE:READ.
+ */
+export async function listOwnFiles(area: OwnArea): Promise<{files: OwnFileInfo[]; more: number}> {
+  if (!(await ensureFileReadPermission())) {throw new PermissionMissing('read');}
+  return call('listOwnFiles', () => native().listOwnFiles(area));
+}
+
+/** The start of one file below Data/ or Outputs/, at most `maxBytes` (≤ 1 MB). Read-only. Needs FILE:READ. */
+export async function readOwnFile(area: OwnArea, path: string, maxBytes: number): Promise<OwnFileText> {
+  if (!(await ensureFileReadPermission())) {throw new PermissionMissing('read');}
+  return call('readOwnFile', () => native().readOwnFile(area, path, maxBytes));
 }
 
 /**

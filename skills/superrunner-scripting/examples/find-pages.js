@@ -10,7 +10,7 @@
 // @param   from     text   "…or date keyword from (YYYY-MM-DD)" optional
 // @param   to       text   "…to (YYYY-MM-DD)" optional
 // @param   starred  bool   "Only pages with a five-star"
-// @param   markdown bool   "Also write the list as pages.md"
+// @param   markdown bool   "Also write the list as pages.txt"
 
 const std = sn.use('std');
 const { folder, deep, all, any, days, from, to, starred, markdown } = sn.params;
@@ -42,5 +42,5 @@ for (const [note, pages] of std.groupBy(hits, h => h.note)) {
   }
   md.push('');
 }
-if (markdown && hits.length) sn.out.write('pages.md', md.join('\n'));
+if (markdown && hits.length) sn.out.write('pages.txt', md.join('\n'));
 sn.log(`${hits.length} pages found.`);

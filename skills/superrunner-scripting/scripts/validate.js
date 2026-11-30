@@ -151,7 +151,7 @@ const SN_API_LEVEL = 2;
 const MAX_CHANGES = 5000;
 const MAX_OUTPUT_FILES = 20;
 const MAX_OUTPUT_BYTES = 5 * 1024 * 1024;
-const OUTPUT_FILE_NAME = /^[A-Za-z0-9 _-][A-Za-z0-9 ._-]{0,79}\.(txt|md|csv|json)$/;
+const OUTPUT_FILE_NAME = /^[A-Za-z0-9_-][A-Za-z0-9 ._-]{0,79}\.[A-Za-z0-9]{1,10}$/;
 const OUTPUT_FOLDER_NAME = /^[A-Za-z0-9 _-]{1,60}$/;
 const MAX_RESULT_ROWS = 2000;
 const MAX_RESULT_TEXT = 500;
@@ -164,6 +164,8 @@ const PARAM_FILE_TYPES = ['txt', 'md', 'csv', 'json'];
 const MAX_PARAM_FILE_BYTES = 1024 * 1024;
 const DATA_FOLDER = 'EXPORT/SuperRunner/Data';
 const EXAMPLES_FOLDER = 'Examples';
+const VIEW_MAX_BYTES = 1024 * 1024;
+const OWN_FILES_MAX = 1000;
 const LAST_PARAMS_MAX = 100;
 
 // ---- src/domain/rights.ts ----
@@ -521,11 +523,11 @@ function parseLibraryHeader(h) {
     return { ok: true, header: { name: lib.value, version: version.value, requires: Number(m[1]) } };
 }
 function fallbackName(fileName) {
-    const stem = fileName.replace(/^.*\//, '').replace(/\.js$/i, '').replace(/[-_]+/g, ' ').trim();
+    const stem = fileName.replace(/^.*\//, '').replace(/\.js(\.txt)?$/i, '').replace(/[-_]+/g, ' ').trim();
     return stem ? stem.charAt(0).toUpperCase() + stem.slice(1) : fileName;
 }
-const SCRIPT_NAME = /^[A-Za-z0-9 ._-]{1,80}\.js$/;
-const SCRIPT_FILE = /^(Examples\/)?(?!\.)[A-Za-z0-9 ._-]{1,80}\.js$/;
+const SCRIPT_NAME = /^[A-Za-z0-9 ._-]{1,80}\.js(\.txt)?$/;
+const SCRIPT_FILE = /^(Examples\/)?(?!\.)[A-Za-z0-9 ._-]{1,80}\.js(\.txt)?$/;
 function isExampleFile(file) {
     return file.startsWith('Examples/');
 }
@@ -1151,7 +1153,7 @@ function valueProblem(def, v) {
             }
             if (def.type === 'file') {
                 const accept = def.accept ?? [...PARAM_FILE_TYPES];
-                if (!accept.includes(extensionOf(p.path))) {
+                if (!matchesAccept(p.path, accept)) {
                     return `Pick a ${accept.map(x => `.${x}`).join(' or ')} file.`;
                 }
             }

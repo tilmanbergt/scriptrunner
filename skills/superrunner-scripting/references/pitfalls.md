@@ -23,7 +23,8 @@
 - **Rectangles only on the open note**, and keyword changes only in places the header names.
 - **Protected notes.** Notes locked with a password are left out of `sn.notes()` (one log line names
   them) and never read or changed. A script can't reach them; a run on a protected open note doesn't start.
-- **Output files** are written only if the run ends without an error.
+- **Output files** are written only if the run ends without an error. `a.js` and `a.js.txt` share one output
+  folder, `Outputs/a/`.
 - **Keywords** have at most 43 characters and no line breaks; `std.kw.fit` shortens text to fit.
 - **No tricks around `sn`.** `Function`, `eval`, `globalThis`, `.constructor`, `.prototype`, `Reflect`,
   `__` names and writes to globals are refused before the run; built-ins are frozen. A variable you name

@@ -12,6 +12,6 @@ For SuperRunner 0.2.0 · script API sn.version 2 · std 0.2.0.
 | Notes per `sn.notes()` | 5000 |
 | Results rows | 2000; row text 500 characters |
 | Output files | 20 per run, 5 MB together |
-| Output file name | `^[A-Za-z0-9 _-][A-Za-z0-9 ._-]{0,79}\.(txt|md|csv|json)$` |
+| Output file name | `^[A-Za-z0-9_-][A-Za-z0-9 ._-]{0,79}\.[A-Za-z0-9]{1,10}$` |
 | Output folder name | `^[A-Za-z0-9 _-]{1,60}$` |
 | Folders a script may name | below `Note`, `Document`, `INBOX`, `EXPORT`, `SCREENSHOT`, `MyStyle` |

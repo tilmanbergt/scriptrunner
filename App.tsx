@@ -1,6 +1,6 @@
 /**
  * SuperRunner's shell: first start (permissions explained, §3.4.1), then the tab bar with Scripts,
- * Last run, Settings and help. Runs and their results live in runner/runController.ts, so they survive
+ * Data, Outputs, Last run, Settings and help. Runs and their results live in runner/runController.ts, so they survive
  * closing and reopening the plugin view. Settings load once at start (they need FILE:READ); then the
  * bundled examples are written when due (runner/examples.ts).
  * A script with settings (`// @param`) opens its settings panel instead of the tabs (Run…).
@@ -15,6 +15,7 @@ import ParamsScreen from './src/screens/ParamsScreen';
 import {RunInput} from './src/runner/gates';
 import {ScriptEntry} from './src/runner/scriptCatalog';
 import LastRunScreen from './src/screens/LastRunScreen';
+import OwnFilesScreen from './src/screens/OwnFilesScreen';
 import HelpScreen from './src/screens/HelpScreen';
 import {HELP_PAGE_FOR_TAB} from './src/domain/helpTopics';
 import SettingsScreen from './src/screens/SettingsScreen';
@@ -38,6 +39,8 @@ function App(): React.JSX.Element {
   const [filling, setFilling] = useState<ScriptEntry | null>(null);
   /** Scripts with settings opened this session: Run again opens their settings, never runs blind. */
   const [withSettings, setWithSettings] = useState<Record<string, ScriptEntry>>({});
+  /** An output tapped in Last run: the Outputs tab opens with it selected ("find-pages/report.txt"). */
+  const [outputFocus, setOutputFocus] = useState<string | null>(null);
   const [, setTick] = useState(0);
 
   useEffect(() => {
@@ -113,7 +116,10 @@ function App(): React.JSX.Element {
         <>
           <TabBar
             active={tab}
-            onSelect={setTab}
+            onSelect={t => {
+              setOutputFocus(null);
+              setTab(t);
+            }}
             onHelp={() => {
               if (tab === 'help') {
                 setTab(helpFrom);
@@ -128,7 +134,20 @@ function App(): React.JSX.Element {
           {tab === 'scripts' ? (
             <ScriptsScreen onRun={run} onFill={fill} lastRuns={lastRuns} running={isRunning()} onOpenSettings={() => setTab('settings')} />
           ) : tab === 'lastRun' ? (
-            <LastRunScreen onRunAgain={runAgain} onDone={() => setTab('scripts')} onShowNote={closeView} onOpenSettings={() => setTab('settings')} />
+            <LastRunScreen
+              onRunAgain={runAgain}
+              onDone={() => setTab('scripts')}
+              onShowNote={closeView}
+              onOpenSettings={() => setTab('settings')}
+              onOpenOutput={path => {
+                setOutputFocus(path);
+                setTab('outputs');
+              }}
+            />
+          ) : tab === 'data' ? (
+            <OwnFilesScreen key="data" area="data" />
+          ) : tab === 'outputs' ? (
+            <OwnFilesScreen key="outputs" area="outputs" focus={outputFocus} />
           ) : tab === 'settings' ? (
             <SettingsScreen />
           ) : (

@@ -12,6 +12,7 @@
  * turns those into ordinary places before anything checks rights, so the policy fit, the scope, the
  * gates and the log work as without parameters (PA-R2). Pure.
  */
+import {matchesAccept} from './fileKinds';
 import {DATA_FOLDER, MAX_PARAM_TEXT, MAX_PARAMS, PARAM_FILE_TYPES} from './limits';
 import {describeExcess, fitsPolicy, Policy} from './policy';
 import {
@@ -407,7 +408,8 @@ function valueProblem(def: ParamDef, v: ParamValue | undefined): string | null {
       if (def.type === 'note' && extensionOf(p.path) !== 'note') {return 'Pick a note (.note).';}
       if (def.type === 'file') {
         const accept = def.accept ?? [...PARAM_FILE_TYPES];
-        if (!accept.includes(extensionOf(p.path))) {return `Pick a ${accept.map(x => `.${x}`).join(' or ')} file.`;}
+        // "map.csv.txt" counts as .csv too (technical-design-files-on-device.md §3).
+        if (!matchesAccept(p.path, accept)) {return `Pick a ${accept.map(x => `.${x}`).join(' or ')} file.`;}
       }
       return null;
     }

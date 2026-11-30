@@ -93,6 +93,10 @@ Details: [workflow and safety](#workflow-and-safety) · [pitfalls](#pitfalls).
   `class` and the flag v are refused with the line. Settings → Check the script engine tests a device.
 - `class` is refused with the line: the device's engine can't compile it. A compile error the device
   reports names the script line.
+- Output files may have any extension (`sn.out.write("report.html", …)`); write `.txt` unless the person asks
+  otherwise: the Supernote opens only `.txt`, and the Outputs tab shows every file as plain text.
+- Scripts may be named `name.js.txt` (the Supernote's text editor opens them); data files `name.csv.txt` count
+  as `.csv` for `accept:`.
 
 
 ---
@@ -118,7 +122,7 @@ person reviews and applies. Pages count from 1. Anything not listed here doesn't
 | `sn.section(title)` | nothing | A heading in the Results tab and the run log; the rows and counts after it belong to it. |
 | `sn.count(key, n = 1)` | nothing | Adds n to a named counter shown in the Results tab (per section). |
 | `sn.report.add({note, page, text})` | nothing | A row in the Results tab. With a page (from 1), tapping the row goes there; `note` is a note handle (default: the open note). At most 2 000 rows; text is shortened to 500 characters. |
-| `sn.out.write(name, text, {folder})` | the path it will be written to | A text file (.txt, .md, .csv, .json) written to EXPORT/SuperRunner/Outputs/<script>/ - or to the declared output folder - when the run ends without an error. The same name again replaces the text. At most 20 files and 5 MB per run. Needs `// @output folder:<name> for a folder of its own`. |
+| `sn.out.write(name, text, {folder})` | the path it will be written to | A text file (any extension; write .txt, which the Supernote opens) written to EXPORT/SuperRunner/Outputs/<script>/ - or to the declared output folder - when the run ends without an error. The same name again replaces the text. At most 20 files and 5 MB per run. Needs `// @output folder:<name> for a folder of its own`. |
 | `sn.plan.addRect(page, {x, y, w, h}, {why})` | nothing | Plans a rectangle (pixels) on a page of the open note. Content elements can only be added to the open note. Needs `// @change elements`. |
 | `sn.plan.addKeyword(note, page, text, {why})` | nothing | Plans a keyword on a page. At most 43 characters, no line breaks. Adding a keyword the page already has, or the same add twice, is ignored. Needs `// @change keywords [in <places>]`. |
 | `sn.plan.renameKeyword(note, page, from, to, {why})` | nothing | Plans renaming a keyword on a page: `from` must be on that page exactly (else the run fails and names the keywords there). Applied as add `to`, then delete `from`, so a failure never loses the keyword. Needs `// @change keywords [in <places>]`. |
@@ -304,7 +308,7 @@ For SuperRunner 0.2.0 · script API sn.version 2 · std 0.2.0.
 | Notes per `sn.notes()` | 5000 |
 | Results rows | 2000; row text 500 characters |
 | Output files | 20 per run, 5 MB together |
-| Output file name | `^[A-Za-z0-9 _-][A-Za-z0-9 ._-]{0,79}\.(txt|md|csv|json)$` |
+| Output file name | `^[A-Za-z0-9_-][A-Za-z0-9 ._-]{0,79}\.[A-Za-z0-9]{1,10}$` |
 | Output folder name | `^[A-Za-z0-9 _-]{1,60}$` |
 | Folders a script may name | below `Note`, `Document`, `INBOX`, `EXPORT`, `SCREENSHOT`, `MyStyle` |
 
@@ -407,8 +411,17 @@ running one usually doesn't read it). Write plain JavaScript that talks to the d
 
 ## Output files
 
-`sn.out.write` writes text files (CSV, Markdown, JSON, TXT) into `EXPORT/SuperRunner/Outputs/<script>/`
-when the run ends without an error. Good for indexes and lists the person wants on the computer.
+`sn.out.write` writes text files into `EXPORT/SuperRunner/Outputs/<script>/` when the run ends without an
+error. Good for indexes and lists the person wants to read or keep.
+
+- **Write `.txt`.** The Supernote's text editor opens only `.txt` files, and SuperRunner's Outputs tab shows
+  every output as plain text, line by line. Markdown goes into a `.txt` as it is (`report.txt`, not
+  `report.md` or `report.md.txt`): Obsidian sync turns `.txt` into `.md`. Keep lines short and the Markdown
+  simple, so it reads well as plain text.
+- Use another extension (any, like `.csv`, `.json`, `.html`) only when the person asks for it or the file is
+  for another program, such as a `.csv` for a spreadsheet.
+- A script can be saved as `name.js.txt` so the person can open and edit it in the Supernote's text editor.
+  Offer that when they want to change a script on the device. `.js` and `.js.txt` both run.
 
 
 ---
@@ -437,7 +450,8 @@ when the run ends without an error. Good for indexes and lists the person wants 
 - **Rectangles only on the open note**, and keyword changes only in places the header names.
 - **Protected notes.** Notes locked with a password are left out of `sn.notes()` (one log line names
   them) and never read or changed. A script can't reach them; a run on a protected open note doesn't start.
-- **Output files** are written only if the run ends without an error.
+- **Output files** are written only if the run ends without an error. `a.js` and `a.js.txt` share one output
+  folder, `Outputs/a/`.
 - **Keywords** have at most 43 characters and no line breaks; `std.kw.fit` shortens text to fit.
 - **No tricks around `sn`.** `Function`, `eval`, `globalThis`, `.constructor`, `.prototype`, `Reflect`,
   `__` names and writes to globals are refused before the run; built-ins are frozen. A variable you name
@@ -631,7 +645,7 @@ sn.log(planned ? `"${prefix || ''}${day}" for page ${note.page}.` : `Page ${note
 // @param   from     text   "…or date keyword from (YYYY-MM-DD)" optional
 // @param   to       text   "…to (YYYY-MM-DD)" optional
 // @param   starred  bool   "Only pages with a five-star"
-// @param   markdown bool   "Also write the list as pages.md"
+// @param   markdown bool   "Also write the list as pages.txt"
 
 const std = sn.use('std');
 const { folder, deep, all, any, days, from, to, starred, markdown } = sn.params;
@@ -663,7 +677,7 @@ for (const [note, pages] of std.groupBy(hits, h => h.note)) {
   }
   md.push('');
 }
-if (markdown && hits.length) sn.out.write('pages.md', md.join('\n'));
+if (markdown && hits.length) sn.out.write('pages.txt', md.join('\n'));
 sn.log(`${hits.length} pages found.`);
 ```
 
@@ -820,7 +834,7 @@ for (let page = 1; page <= note.pageCount; page++) {
   }
 }
 sn.out.write('text-boxes.csv', csv.join('\n') + '\n');
-sn.out.write('text-boxes.md', md.join('\n') + '\n');
+sn.out.write('text-boxes.txt', md.join('\n') + '\n');
 sn.log(`${csv.length - 1} text boxes in ${note.name}.`);
 ```
 

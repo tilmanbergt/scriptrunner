@@ -146,8 +146,11 @@ test('Scripts: Run… for a script with settings, and the source wraps instead o
   const all = texts(tree.root);
   expect(all).toContain('4 settings to fill in');
   expect(all.find(t => t.startsWith('This script'))).toBe('This script reads the folder you pick, the file you pick; changes keywords in the folder you pick.');
-  const longLine = tree.root.findAllByType(Text).find(t => typeof t.props.children === 'string' && t.props.children.startsWith('// xxx'))!;
-  expect(longLine.props.numberOfLines).toBeUndefined();
+  // A long line is wrapped by SuperRunner into one-line rows (files design §6.4): nothing is cut off.
+  const rows = tree.root.findAllByType(Text).filter(t => typeof t.props.children === 'string' && /^(\/\/ )?x+$/.test(t.props.children));
+  expect(rows.length).toBeGreaterThan(1);
+  expect(rows.map(t => t.props.children).join('')).toBe('// ' + 'x'.repeat(150));
+  expect(rows.every(t => t.props.numberOfLines === 1)).toBe(true);
   const runDots = tree.root.findAll(n => n.props.label === 'Run…')[0];
   await act(async () => runDots.props.onPress());
   expect(filled).toEqual(['std.js']);

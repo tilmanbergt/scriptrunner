@@ -49,7 +49,7 @@ export class OutputCollector {
   /** Validates and keeps one file; a second write to the same name replaces the first. Returns its path. */
   write(name: unknown, text: unknown, options?: {folder?: unknown}): string {
     if (typeof name !== 'string' || !OUTPUT_FILE_NAME.test(name)) {
-      throw new ScriptCallError(`sn.out.write: "${String(name)}" isn't an output file name: letters, digits, space, . - _ and .txt, .md, .csv or .json`);
+      throw new ScriptCallError(`sn.out.write: "${String(name)}" isn't an output file name: a name like report.txt (letters, digits, space, . - _, and an extension)`);
     }
     if (typeof text !== 'string') {throw new ScriptCallError(`sn.out.write: the text must be a string, got ${typeof text}`);}
     let folder = this.ownFolder;

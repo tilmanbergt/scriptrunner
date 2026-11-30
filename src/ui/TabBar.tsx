@@ -7,10 +7,12 @@ import React from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {FONT} from './theme';
 
-export type AppTab = 'scripts' | 'lastRun' | 'settings';
+export type AppTab = 'scripts' | 'data' | 'outputs' | 'lastRun' | 'settings';
 
 const TABS: Array<{key: AppTab; label: string}> = [
   {key: 'scripts', label: 'Scripts'},
+  {key: 'data', label: 'Data'},
+  {key: 'outputs', label: 'Outputs'},
   {key: 'lastRun', label: 'Last run'},
   {key: 'settings', label: 'Settings'},
 ];

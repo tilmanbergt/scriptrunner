@@ -94,3 +94,7 @@ Details: [workflow and safety](references/workflow-and-safety.md) · [pitfalls](
   `class` and the flag v are refused with the line. Settings → Check the script engine tests a device.
 - `class` is refused with the line: the device's engine can't compile it. A compile error the device
   reports names the script line.
+- Output files may have any extension (`sn.out.write("report.html", …)`); write `.txt` unless the person asks
+  otherwise: the Supernote opens only `.txt`, and the Outputs tab shows every file as plain text.
+- Scripts may be named `name.js.txt` (the Supernote's text editor opens them); data files `name.csv.txt` count
+  as `.csv` for `accept:`.

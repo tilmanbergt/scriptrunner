@@ -9,7 +9,9 @@ and its code.
 
 The examples are replaced when SuperRunner is updated, and with **Settings → Write examples again**. To
 change one, copy it from `Scripts/Examples/` to `Scripts/` with the file manager and edit the copy on a
-computer (the Supernote's text viewer doesn't open `.js` files). The copy is then under My scripts.
+computer. The Supernote's text editor opens only `.txt` files: name the copy `….js.txt` (for example
+`find-pages.js.txt`) to edit it on the Supernote. SuperRunner runs both `.js` and `.js.txt` scripts. The
+copy is then under My scripts.
 
 - A script runs on the note that is open when you tap **Run** (the current note). Scripts that may read
   folders can also read every note in them.
@@ -68,9 +70,10 @@ new plan that you review and apply like any other. SuperRunner makes no copies o
 
 ## Files a script writes
 
-A script can write text files (`.txt`, `.md`, `.csv`, `.json`) for you, for example a list of all text
-boxes. They go to `EXPORT/SuperRunner/Outputs/<script name>/` and are written only when the script ends
-without an error. Last run says which files were written.
+A script can write text files for you, for example a list of all text boxes. Most write `.txt`, which the
+Supernote's text editor opens. They go to `EXPORT/SuperRunner/Outputs/<script name>/` and are written only
+when the script ends without an error. Last run lists the files written; tap one to see it in the
+[Outputs](data-and-outputs.md) tab.
 
 ## When something goes wrong
 

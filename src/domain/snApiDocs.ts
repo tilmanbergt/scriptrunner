@@ -50,7 +50,7 @@ export const SN_API: ApiEntry[] = [
     key: 'out.write',
     signature: 'sn.out.write(name, text, {folder})',
     returns: 'the path it will be written to',
-    text: 'A text file (.txt, .md, .csv, .json) written to EXPORT/SuperRunner/Outputs/<script>/ - or to the declared output folder - when the run ends without an error. The same name again replaces the text. At most 20 files and 5 MB per run.',
+    text: 'A text file (any extension; write .txt, which the Supernote opens) written to EXPORT/SuperRunner/Outputs/<script>/ - or to the declared output folder - when the run ends without an error. The same name again replaces the text. At most 20 files and 5 MB per run.',
     needs: '// @output folder:<name> for a folder of its own',
   },
   {

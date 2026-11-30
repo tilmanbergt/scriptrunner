@@ -11,6 +11,8 @@ export const HELP_OVERVIEW_PAGE = 'index';
 export const HELP_PAGE_FOR_TAB: Record<string, HelpLinkTarget> = {
   scripts: {page: 'scripts-and-runs', anchor: 'the-scripts-tab'},
   lastRun: {page: 'scripts-and-runs', anchor: 'last-run'},
+  data: {page: 'data-and-outputs', anchor: null},
+  outputs: {page: 'data-and-outputs', anchor: null},
   settings: {page: 'settings', anchor: null},
 };
 
