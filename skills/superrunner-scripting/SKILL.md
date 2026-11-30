@@ -6,7 +6,7 @@ description: Writes, explains and fixes JavaScript scripts for SuperRunner, the 
 
 # Writing SuperRunner scripts
 
-For SuperRunner 0.2.0 · script API sn.version 2 · std 0.1.0.
+For SuperRunner 0.2.0 · script API sn.version 2 · std 0.2.0.
 
 SuperRunner runs a script on a Supernote (A5 X, A6 X, Manta, Nomad). A script **reads** notes and **plans**
 changes; nothing is written until the person reviews the plan on the device and taps **Apply**. You help
@@ -79,6 +79,8 @@ Details: [workflow and safety](references/workflow-and-safety.md) · [pitfalls](
 - Settings before Run: `// @param <name> <type> "<label>"` (text, number, bool, folder, note, file),
   `sn.params`, `param:<name>` as a place in the rights, file handles with `await text()`, files in
   EXPORT/SuperRunner/Data always readable, `std.parseCsv` and `std.parseJson`.
+- `std` 0.2.0: `std.parseText`, `std.parseLines`, `std.parseMapping` and `std.parseKeyValues` read plain `.txt`
+  files (blank and `#` lines ignored) that can be edited on the Supernote; a bad line stops the script with its number.
 - Warnings (the script still runs) where `let`/`const` acting like `var` can change a result: functions
   created in a loop that use its variables and may run later (callbacks passed straight to `some`, `map`,
   `filter` and the like are fine unless `async`), a name declared twice in one function, assigning to a `const`,

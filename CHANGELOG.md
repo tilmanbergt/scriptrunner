@@ -18,6 +18,10 @@
   runner policy. File settings give a handle with `await text()`; files in `EXPORT/SuperRunner/Data/`
   (created at start) are always readable through one. `std.parseCsv`, `std.parseJson`. The run log has
   a `params:` line. Text fields have Kept GTD's Select all · Copy · Cut · Paste strip.
+- **`std` 0.2.0 text parsers** (`docs/dev/history/technical-design-examples-and-parsing.md` §6):
+  `std.parseText`, `std.parseLines` (one entry per line), `std.parseMapping` (`a, b => X`) and
+  `std.parseKeyValues` (`key: value`) read plain `.txt` files that can be edited on the Supernote; blank and
+  `#` lines are ignored, a bad line stops the script naming the file and line.
 - **Checked scripts** (`docs/dev/history/design-script-isolation.md`): before a script runs, SuperRunner
   refuses what would get around `sn` (`Function`, `eval`, `globalThis`, `require`, `Reflect`, `Proxy`,
   `__` names, `.constructor`, `.prototype`, `.__proto__`, writes to globals, `import()`, `with`,

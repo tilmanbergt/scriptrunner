@@ -5,7 +5,7 @@ All of the superrunner-scripting skill in one file, for chat apps without skills
 
 # Writing SuperRunner scripts
 
-For SuperRunner 0.2.0 · script API sn.version 2 · std 0.1.0.
+For SuperRunner 0.2.0 · script API sn.version 2 · std 0.2.0.
 
 SuperRunner runs a script on a Supernote (A5 X, A6 X, Manta, Nomad). A script **reads** notes and **plans**
 changes; nothing is written until the person reviews the plan on the device and taps **Apply**. You help
@@ -78,6 +78,8 @@ Details: [workflow and safety](#workflow-and-safety) · [pitfalls](#pitfalls).
 - Settings before Run: `// @param <name> <type> "<label>"` (text, number, bool, folder, note, file),
   `sn.params`, `param:<name>` as a place in the rights, file handles with `await text()`, files in
   EXPORT/SuperRunner/Data always readable, `std.parseCsv` and `std.parseJson`.
+- `std` 0.2.0: `std.parseText`, `std.parseLines`, `std.parseMapping` and `std.parseKeyValues` read plain `.txt`
+  files (blank and `#` lines ignored) that can be edited on the Supernote; a bad line stops the script with its number.
 - Warnings (the script still runs) where `let`/`const` acting like `var` can change a result: functions
   created in a loop that use its variables and may run later (callbacks passed straight to `some`, `map`,
   `filter` and the like are fine unless `async`), a name declared twice in one function, assigning to a `const`,
@@ -92,7 +94,7 @@ Details: [workflow and safety](#workflow-and-safety) · [pitfalls](#pitfalls).
 
 # The sn API
 
-For SuperRunner 0.2.0 · script API sn.version 2 · std 0.1.0.
+For SuperRunner 0.2.0 · script API sn.version 2 · std 0.2.0.
 
 A script is the body of an async function with one argument, `sn`. `sn` and everything it returns is
 read-only. Reads (`await`) don't count against the time limit. Changes only go into the plan, which the
@@ -288,7 +290,7 @@ allow there, and nothing more.
 
 # Limits
 
-For SuperRunner 0.2.0 · script API sn.version 2 · std 0.1.0.
+For SuperRunner 0.2.0 · script API sn.version 2 · std 0.2.0.
 
 | What | Limit |
 |---|---|
@@ -308,7 +310,7 @@ For SuperRunner 0.2.0 · script API sn.version 2 · std 0.1.0.
 
 # The std library
 
-std 0.1.0, bundled with SuperRunner. Header: `// @use std`, then `const std = sn.use('std');`
+std 0.2.0, bundled with SuperRunner. Header: `// @use std`, then `const std = sn.use('std');`
 or `const { find, kw } = sn.use('std');`. It only uses `sn`, so it can do nothing the script's header
 doesn't allow. Errors inside it name the script line that called it.
 
@@ -329,6 +331,10 @@ doesn't allow. Errors inside it name the script line that called it.
 | `renameKeywords(note, table, why?)` | `table` is {canonical: [variants…]} (compared with kw.same). Plans renaming each variant to its canonical form, or removing it where the canonical form is already on the page. Returns {renamed, removed}. Needs // @change keywords and // @delete keywords. |
 | `parseCsv(text, {separator = ","})` | rows of a CSV text (quotes as in RFC 4180: "a, b" and "" inside quotes), as `{rows, map}`: `rows` is a list of string lists, empty lines left out; `map` is a Map from each row's first cell to its second (trimmed), for mapping tables. `std.parseCsv(await sn.params.mapping.text()).map`. |
 | `parseJson(text)` | JSON.parse with the error's position given as a line: "line 3 of the JSON: Unexpected token". |
+| `parseText(text)` | the text without a leading byte-order mark, with every line end as "\n". |
+| `parseLines(text)` | one entry per line, trimmed, blank lines and "#" comment lines left out: a word list. `parseLines("a\n\n# x\n b ")` → ["a", "b"]. |
+| `parseMapping(text, {arrow = "=>", name})` | lines like "gtd, getting things done => GTD" (variants, comma-separated, then the target). Returns `{map, table}`: `map` is a Map from each variant **and the target itself**, compared as kw.norm, to the target - look up with `map.get(kw.norm(text))`; `table` is {target: [variants…]}, the form renameKeywords takes. Errors name the line: no arrow, an empty side, a variant with two targets. |
+| `parseKeyValues(text, {name})` | lines like "folder: Note/Work" or "days = 30" (split at the first ":" or "="), as a Map of key → value, both trimmed; values stay text (`Number(v)` for a number). A line without ":" or "=", an empty key or a key given twice is an error naming the line. |
 
 
 ---
@@ -448,7 +454,10 @@ when the run ends without an error. Good for indexes and lists the person wants 
   script ends; SuperRunner then stops it, and what it would have planned is lost.
 - **Settings (`@param`).** A folder setting's rights include its subfolders; a `deep` switch only narrows
   what the script itself reads (`sn.notes({folder, recursive: deep})`). `sn.params` is fixed for the run.
-  Read a file with `await sn.params.f.text()` (at most 1 MB) and parse it with `std.parseCsv` / `std.parseJson`.
+  Read a file with `await sn.params.f.text()` (at most 1 MB) and parse it with `std.parseLines` (a list),
+  `std.parseMapping` (`a, b => X`) or `std.parseKeyValues` (`key: value`) - plain `.txt` the person can edit on
+  the Supernote - or with `std.parseCsv` / `std.parseJson` for files made on a computer. Pass `{name: f.name}`
+  so a bad line is reported with the file's name.
   `default:current-folder` is empty when SuperRunner was opened from a document; the person then picks.
 
 

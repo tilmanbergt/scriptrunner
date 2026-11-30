@@ -22,6 +22,8 @@ The top section is copied into the skill's SKILL.md as "What changed in this ver
 - Settings before Run: `// @param <name> <type> "<label>"` (text, number, bool, folder, note, file),
   `sn.params`, `param:<name>` as a place in the rights, file handles with `await text()`, files in
   EXPORT/SuperRunner/Data always readable, `std.parseCsv` and `std.parseJson`.
+- `std` 0.2.0: `std.parseText`, `std.parseLines`, `std.parseMapping` and `std.parseKeyValues` read plain `.txt`
+  files (blank and `#` lines ignored) that can be edited on the Supernote; a bad line stops the script with its number.
 - Warnings (the script still runs) where `let`/`const` acting like `var` can change a result: functions
   created in a loop that use its variables and may run later (callbacks passed straight to `some`, `map`,
   `filter` and the like are fine unless `async`), a name declared twice in one function, assigning to a `const`,

@@ -44,5 +44,8 @@
   script ends; SuperRunner then stops it, and what it would have planned is lost.
 - **Settings (`@param`).** A folder setting's rights include its subfolders; a `deep` switch only narrows
   what the script itself reads (`sn.notes({folder, recursive: deep})`). `sn.params` is fixed for the run.
-  Read a file with `await sn.params.f.text()` (at most 1 MB) and parse it with `std.parseCsv` / `std.parseJson`.
+  Read a file with `await sn.params.f.text()` (at most 1 MB) and parse it with `std.parseLines` (a list),
+  `std.parseMapping` (`a, b => X`) or `std.parseKeyValues` (`key: value`) - plain `.txt` the person can edit on
+  the Supernote - or with `std.parseCsv` / `std.parseJson` for files made on a computer. Pass `{name: f.name}`
+  so a bad line is reported with the file's name.
   `default:current-folder` is empty when SuperRunner was opened from a document; the person then picks.

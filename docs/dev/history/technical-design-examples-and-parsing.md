@@ -1,6 +1,7 @@
 # Technical design: bundled example scripts and `std` 0.2 text parsers
 
-Status: DRAFT v1 (2026-11-30). Not implemented. Scope set by Tilman on 2026-11-30.
+Status: v2 (2026-11-30). Open points decided (§14). Step 1 (std 0.2.0) done; steps 2–6 not implemented.
+Scope set by Tilman on 2026-11-30.
 
 Builds on:
 - `docs/dev/history/technical-design-0.2.md` (0.2.0 as designed), `design-script-parameters.md` (`@param`, the
@@ -96,7 +97,8 @@ export const EXAMPLES = {
 
 - `npm run gen-examples`; `--check` in `npm run check` fails when the file is stale.
 - The generator refuses a script that fails the skill's validation (header, rights, params, isolation,
-  syntax), so a broken example can't ship. Proposed: reuse the parser and isolation modules the way `gen-skill.mjs` builds `validate.js` (`scripts/lib/tsModule.mjs`).
+  syntax) or has a Hermes scoping warning (`runner/hermesWarnings.ts`; CLAUDE.md: examples and `std` stay
+  warning-free, also checked by `__tests__/runner/hermes-warnings.test.ts`), so a broken example can't ship. Proposed: reuse the parser and isolation modules the way `gen-skill.mjs` builds `validate.js` (`scripts/lib/tsModule.mjs`).
 - Names must match the native name rule (§5.2); the generator checks that too.
 - Size today: about 16 KB of source.
 
@@ -177,7 +179,9 @@ Doc comments follow the `name(args): text` form, so `gen-std` puts them into Hel
 - The list shows the user's scripts first, then a section **Examples** (both are `PagedSection`s, as now).
   An example's row has the tag `EXAMPLE`.
 - Selecting an example shows above its code: "Example: replaced when SuperRunner is updated. To change it,
-  copy it to EXPORT/SuperRunner/Scripts and edit the copy."
+  copy it to EXPORT/SuperRunner/Scripts (file manager) and edit the copy on a computer." The Supernote's
+  file manager shows and copies `.js` files but its text viewer can't open them (device check 2026-11-30), so
+  scripts are edited on a computer; the `.txt` data files are what the person edits on the device.
 - Empty state (no own scripts) points at the Examples section.
 
 **Settings** (`SettingsScreen.tsx`): a button **Write examples again** with the one-line explanation
@@ -230,8 +234,10 @@ Doc comments follow the `name(args): text` form, so `gen-std` puts them into Hel
 - The 12 scripts pass the skill's `validate.js` and run against a fake `sn` (with std 0.2.0 loaded through
   `new Function`) with the expected rows, counts, plans and outputs, including both error lines of a bad
   spelling list.
-- `std.js` 0.2.0 compiles; parser assertions (P1–P6) pass. Not yet run through the real
-  `scriptTransform.ts` and realm hardening: `npm run check` after `gen-std` does that.
+- `std.js` 0.2.0 and the 12 scripts pass the real `transformScript` and have no Hermes warnings
+  (`scriptWarnings`, the code on main of 2026-11-30 12:56).
+- Step 1: `gen-std` gives 19 documented functions and `--check` passes; `__tests__/stdlib/parsers.test.ts`
+  (P1–P6, 20 tests) passes under Jest.
 
 ## 12. Steps
 
@@ -255,15 +261,11 @@ Doc comments follow the `name(args): text` form, so `gen-std` puts them into Hel
   `SettingsScreen.tsx`, `FirstStartScreen.tsx` (or `App.tsx`, wherever the start hook fits), `package.json`
   (scripts), `docs/user/*`, `skill-src/*`.
 
-## 14. Open points
+## 14. Decisions (2026-11-30)
 
-1. **Examples dropped in a later version** stay in `Scripts/Examples/` (no delete call, FILE:DELETE would
-   need a confirmation). Options: (a) leave them, log the names; (b) overwrite a dropped example with a
-   stub whose `@desc` says it was removed; (c) a delete inside `Examples/` only, confirmed in Settings.
-   Proposed: (a) for now.
-2. **Optional file parameters.** `file` has no `optional` today, so a script can't offer "or a list file".
-   Small grammar change; decide when a script needs it.
-3. **Copy to my scripts** (a button on an example) saves the file manager step. Needs a write into `Scripts/`
-   from the app. Later.
-4. **Device check**: does the Supernote's file manager show and copy `.js` files in `Scripts/Examples/`
-   (needed for EX-R4's "copy it")?
+1. **Examples dropped in a later version** stay in `Scripts/Examples/`; the names are logged when examples
+   are written. No delete.
+2. **Optional file parameters**: not now; decide when a script needs one.
+3. **Copy to my scripts** (a button on an example): later.
+4. **Device check done**: the Supernote's file manager shows and copies `.js` files in subfolders; its text
+   viewer doesn't open them (see §7).

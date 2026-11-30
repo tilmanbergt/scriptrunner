@@ -1,5 +1,5 @@
 // @library std
-// @version 0.1.0
+// @version 0.2.0
 // @requires sn 2
 // @desc Convenience functions for SuperRunner scripts. Uses only the public sn object.
 //
@@ -253,9 +253,89 @@ function parseJson(text) {
   }
 }
 
+// ---- data files: plain text, lists, mappings, settings -------------------
+// For a file parameter's text: `std.parseLines(await sn.params.words.text())`. Comment lines start with #.
+// Errors name the line, and the file when options.name is given (`{name: sn.params.words.name}`).
+
+function failAt(fn, options, line, message) {
+  const file = options && options.name ? `${options.name}, ` : '';
+  fail(fn, `${file}line ${line}: ${message}`);
+}
+
+/** parseText(text): the text without a leading byte-order mark, with every line end as "\n". */
+function parseText(text) {
+  return String(text).replace(/^﻿/, '').replace(/\r\n?/g, '\n');
+}
+
+/** The lines that carry content: trimmed, blank lines and lines starting with # left out. */
+function contentLines(text) {
+  const out = [];
+  parseText(text).split('\n').forEach((raw, i) => {
+    const t = raw.trim();
+    if (t && !t.startsWith('#')) out.push({ text: t, line: i + 1 });
+  });
+  return out;
+}
+
+/** parseLines(text): one entry per line, trimmed, blank lines and "#" comment lines left out: a word list. `parseLines("a\n\n# x\n b ")` → ["a", "b"]. */
+function parseLines(text) {
+  return contentLines(text).map(l => l.text);
+}
+
+/**
+ * parseMapping(text, {arrow = "=>", name}): lines like "gtd, getting things done => GTD" (variants, comma-separated,
+ * then the target). Returns `{map, table}`: `map` is a Map from each variant **and the target itself**, compared as
+ * kw.norm, to the target - look up with `map.get(kw.norm(text))`; `table` is {target: [variants…]}, the form
+ * renameKeywords takes. Errors name the line: no arrow, an empty side, a variant with two targets.
+ */
+function parseMapping(text, options) {
+  const arrow = options && options.arrow !== undefined ? String(options.arrow) : '=>';
+  if (!arrow || arrow.includes(',')) fail('parseMapping', 'the arrow must be text without a comma, like "=>"');
+  const map = new Map();
+  const groups = new Map();   // target -> variants, in first-seen order
+  for (const { text: t, line } of contentLines(text)) {
+    const parts = t.split(arrow);
+    if (parts.length !== 2) failAt('parseMapping', options, line, `write it like "variant, variant ${arrow} target"`);
+    const target = clean(parts[1]);
+    const variants = parts[0].split(',').map(clean).filter(Boolean);
+    if (!target || !variants.length) failAt('parseMapping', options, line, `both sides of "${arrow}" need text`);
+    for (const v of variants.concat([target])) {
+      const other = map.get(norm(v));
+      if (other !== undefined && other !== target) failAt('parseMapping', options, line, `"${v}" already maps to "${other}"`);
+      map.set(norm(v), target);
+    }
+    if (target === '__proto__') failAt('parseMapping', options, line, '"__proto__" can\'t be a target');
+    groups.set(target, (groups.get(target) || []).concat(variants.filter(v => !same(v, target))));
+  }
+  const table = {};
+  for (const [target, variants] of groups) table[target] = variants;
+  return { map, table };
+}
+
+/**
+ * parseKeyValues(text, {name}): lines like "folder: Note/Work" or "days = 30" (split at the first ":" or "="), as a
+ * Map of key → value, both trimmed; values stay text (`Number(v)` for a number). A line without ":" or "=", an empty
+ * key or a key given twice is an error naming the line.
+ */
+function parseKeyValues(text, options) {
+  const out = new Map();
+  for (const { text: t, line } of contentLines(text)) {
+    const m = /^([^:=]*)[:=](.*)$/.exec(t);
+    const key = m ? m[1].trim() : '';
+    if (!key) failAt('parseKeyValues', options, line, 'write it like "key: value"');
+    if (out.has(key)) failAt('parseKeyValues', options, line, `"${key}" is given twice`);
+    out.set(key, m[2].trim());
+  }
+  return out;
+}
+
 exports.find = find;
 exports.parseCsv = parseCsv;
 exports.parseJson = parseJson;
+exports.parseText = parseText;
+exports.parseLines = parseLines;
+exports.parseMapping = parseMapping;
+exports.parseKeyValues = parseKeyValues;
 exports.ensureKeyword = ensureKeyword;
 exports.ensureNoKeyword = ensureNoKeyword;
 exports.renameKeywords = renameKeywords;
