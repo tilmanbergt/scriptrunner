@@ -1,6 +1,7 @@
 /**
  * Settings: what scripts may do (the runner policy, design-runner-policy.md §6), the debug switch
- * "Trace every sn call", and the fixed time limit, explained. The policy is saved in the plugin's
+ * "Trace every sn call", the time limit, and writing the bundled examples again
+ * (technical-design-examples-and-parsing.md §5.1). The policy is saved in the plugin's
  * private folder, the rest in EXPORT/SuperRunner/settings.json (runner/settingsStore.ts).
  */
 import React, {useEffect, useState} from 'react';
@@ -14,6 +15,7 @@ import {BUDGET_MINUTES_MAX, BUDGET_MINUTES_MIN} from '../domain/settings';
 import {getSettings, getSettingsProblem, subscribeSettings, updateSettings} from '../runner/settingsStore';
 import {getPolicy, getPolicyProblem, savePolicy, subscribePolicy} from '../runner/policyStore';
 import {checkEngine} from '../runner/engineCheck';
+import {writeExamples} from '../runner/examples';
 import {requestEinkRefresh} from '../utils/screenRefresh';
 import PolicyEditPane, {PolicySlot, slotPlaces} from './PolicyEditPane';
 
@@ -38,6 +40,7 @@ export default function SettingsScreen(): React.JSX.Element {
   const [editing, setEditing] = useState<PolicySlot | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [engineMessage, setEngineMessage] = useState<string | null>(null);
+  const [examplesMessage, setExamplesMessage] = useState<string | null>(null);
   useEffect(() => {
     const kick = () => {
       setTick(t => t + 1);
@@ -170,6 +173,28 @@ export default function SettingsScreen(): React.JSX.Element {
           label="+"
           disabled={settings.budgetMinutes >= BUDGET_MINUTES_MAX}
           onPress={() => {updateSettings({budgetMinutes: settings.budgetMinutes + 1}).catch(() => undefined);}}
+          textColor={textColor}
+          borderColor={borderColor}
+        />
+      </View>
+
+      <Text style={styles.section}>Examples</Text>
+      <View style={[styles.row, {borderColor}]}>
+        <View style={styles.rowText}>
+          <Text style={styles.label}>Write examples again</Text>
+          <Text style={styles.caption}>
+            {examplesMessage ??
+              'Replaces the example scripts in EXPORT/SuperRunner/Scripts/Examples and their data in Data/Examples with the ones SuperRunner comes with. Your own scripts are not touched.'}
+          </Text>
+        </View>
+        <PillButton
+          label="Write"
+          onPress={() => {
+            writeExamples('settings')
+              .then(r => setExamplesMessage(r.message))
+              .catch(e => setExamplesMessage(`Examples not written: ${String((e as Error)?.message ?? e)}`))
+              .finally(() => requestEinkRefresh());
+          }}
           textColor={textColor}
           borderColor={borderColor}
         />

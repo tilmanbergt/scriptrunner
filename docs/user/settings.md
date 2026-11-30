@@ -26,6 +26,12 @@ them for a script.
 **Trace every sn call in the run log** writes each step of a script into its log: what it asked for,
 what came back, and how long it took. Useful to see what a script does; leave it off otherwise.
 
+## Examples
+
+**Write examples again** replaces the example scripts in `EXPORT/SuperRunner/Scripts/Examples/` and their
+data in `Data/Examples/` with the ones SuperRunner comes with, for example after you deleted or changed
+one. Your own scripts aren't touched. SuperRunner also does this by itself after an update.
+
 ## Time limit
 
 A script stops after 5 minutes of its own time; **−** and **+** set 1 to 30 minutes. Time SuperRunner spends

@@ -1,7 +1,6 @@
 # Technical design: bundled example scripts and `std` 0.2 text parsers
 
-Status: v4 (2026-11-30). Open points decided (§14). Steps 1–4 done (std 0.2.0, examples in the repo, native
-Examples support, bundle and writing); steps 5 (screens, Settings button, docs) and 6 (device test) open.
+Status: v5 (2026-11-30). Open points decided (§14). Steps 1–5 done; step 6 (device test) open.
 Scope set by Tilman on 2026-11-30.
 
 Builds on:
@@ -268,6 +267,20 @@ Doc comments follow the `name(args): text` form, so `gen-std` puts them into Hel
 - **Tests**: `__tests__/runner/examples.test.ts` (E1–E7, left-overs, two calls at once, 13 tests). E8: the
   generator refuses an example `validate.js` rejects (checked by hand) and `--check` fails when stale.
 
+## 11b. As built: step 5 and the faster Scripts tab (2026-11-30)
+
+- **Two tabs instead of sections** (decided by Tilman): `CountTabs` "My scripts N · Examples N" above the
+  list. Examples first only while there are no own scripts; the tab chosen is kept while SuperRunner runs.
+  The list header names the folder (`Scripts` or `Scripts/Examples`). Empty hints point at the other tab or
+  at Settings.
+- **"new"**: an example whose sha256 is the bundled one isn't flagged (`isBundledExample`); an edited one is,
+  and its hint says it was changed and will be replaced.
+- **Settings → Examples → Write examples again** (`writeExamples('settings')`), status line with the result.
+- **Catalog cache** (Tilman's device feedback: the list reloaded slowly after Done): entries kept in memory by
+  file name, size and modified time; only new or changed files are read and checked; `std`'s transform runs
+  once per session (`libraries.ts`); the last list shows at once. Reload checks all. Tests:
+  `__tests__/runner/catalog.test.ts`, `__tests__/screens/scripts-screen.test.tsx`.
+
 ## 12. Steps
 
 1. **std 0.2.0**: `std.js` from the project draft, `npm run gen-std`, parser tests (P1–P7). Commit.
@@ -276,7 +289,7 @@ Doc comments follow the `name(args): text` form, so `gen-std` puts them into Hel
 3. **Native** (done): `listScripts`, `readScript` with `Examples/`, `writeExample`; Kotlin tests (E7). Commit.
 4. **Bundle + writing** (done): `gen-examples.mjs`, `src/generated/examples.ts`, `runner/examples.ts`, settings
    field, first-start and version hooks (E1–E6, E8, E9). Commit.
-5. **Screens + docs**: Scripts sections and hint, Settings button, user docs, skill hand-written parts. Commit.
+5. **Screens + docs** (done): Scripts sections and hint, Settings button, user docs, skill hand-written parts. Commit.
 6. **Device test**: first install, update over an edited example, run each example once.
 
 ## 13. Files

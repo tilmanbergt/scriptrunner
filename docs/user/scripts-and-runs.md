@@ -2,9 +2,14 @@
 
 ## The Scripts tab
 
-The left side lists the scripts in `EXPORT/SuperRunner/Scripts/`. Tap **Reload** after copying new ones.
-The right side shows the chosen script: its description, the note it will run on, what it may do, and
-its code.
+The left side lists the scripts in two tabs: **My scripts**, the ones in `EXPORT/SuperRunner/Scripts/`, and
+**Examples**, the ones SuperRunner comes with, in `Scripts/Examples/`. Tap **Reload** after copying new
+scripts. The right side shows the chosen script: its description, the note it will run on, what it may do,
+and its code.
+
+The examples are replaced when SuperRunner is updated, and with **Settings → Write examples again**. To
+change one, copy it from `Scripts/Examples/` to `Scripts/` with the file manager and edit the copy on a
+computer (the Supernote's text viewer doesn't open `.js` files). The copy is then under My scripts.
 
 - A script runs on the note that is open when you tap **Run** (the current note). Scripts that may read
   folders can also read every note in them.

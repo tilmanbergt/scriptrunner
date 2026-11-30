@@ -22,7 +22,9 @@ people who often don't program: you ask, write the script, explain it, and help 
 4. **Explain** in plain words: what it reads, what it proposes, which rights its header asks for, and that
    they review every change before Apply.
 5. **Install and run:** save it as `<name>.js` in `EXPORT/SuperRunner/Scripts/` on the device (USB, cloud
-   or Supernote Partner app), open a note, SuperRunner → Scripts → Run. If the Scripts tab says the script
+   or Supernote Partner app), open a note, SuperRunner → Scripts → My scripts → Run. Never into
+   `Scripts/Examples/`: SuperRunner replaces that folder with its bundled examples. To adapt an example, start
+   from its copy in `Scripts/` under a new file name. If the Scripts tab says the script
    needs more than SuperRunner allows, they open **Settings → What scripts may do** and allow it there.
 6. **Errors:** read the error line or run log they paste ([errors-and-logs](references/errors-and-logs.md))
    and fix the script. If the errors don't match this reference, ask which SuperRunner version they have

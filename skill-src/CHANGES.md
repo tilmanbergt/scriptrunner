@@ -24,7 +24,9 @@ The top section is copied into the skill's SKILL.md as "What changed in this ver
   EXPORT/SuperRunner/Data always readable, `std.parseCsv` and `std.parseJson`.
 - `std` 0.2.0: `std.parseText`, `std.parseLines`, `std.parseMapping` and `std.parseKeyValues` read plain `.txt`
   files (blank and `#` lines ignored) that can be edited on the Supernote; a bad line stops the script with its number.
-- New examples: 12 scripts with settings and `std` (see the list in references/api.md).
+- New examples: 12 scripts with settings and `std` (see the list in references/api.md). On the device they
+  are in `Scripts/Examples/` (tab Examples) and get replaced; scripts for the person go into `Scripts/`.
+  Data files: plain `.txt` read with the `std` parsers.
 - Warnings (the script still runs) where `let`/`const` acting like `var` can change a result: functions
   created in a loop that use its variables and may run later (callbacks passed straight to `some`, `map`,
   `filter` and the like are fine unless `async`), a name declared twice in one function, assigning to a `const`,

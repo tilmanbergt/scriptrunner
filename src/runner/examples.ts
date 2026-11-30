@@ -13,6 +13,7 @@ import {FILE_WRITE_PERMISSION, hasPluginPermission} from '../supernote/pluginPer
 import {listScripts, writeExampleFile} from '../supernote/superRunnerFile';
 import {errorMessage} from '../utils/errorMessage';
 import {log, logError} from '../utils/log';
+import {sha256Hex} from '../domain/sha256';
 import {examplesWrittenFor, markExamplesWritten} from './settingsStore';
 
 export interface ExamplesResult {
@@ -28,6 +29,17 @@ export interface ExamplesResult {
 /** Which bundle this is: "<plugin version> <first 12 hex digits of its sha256>". */
 export function examplesStamp(): string {
   return `${pluginConfig.versionName} ${EXAMPLES.sha256.slice(0, 12)}`;
+}
+
+let bundledShas: Map<string, string> | null = null;
+
+/**
+ * Whether `file` ("Examples/<name>") holds exactly the bundled example (by sha256): then it isn't flagged
+ * "new" in the list. An example edited on a computer is flagged like any other script.
+ */
+export function isBundledExample(file: string, sha256: string | null): boolean {
+  if (!bundledShas) {bundledShas = new Map(EXAMPLES.scripts.map(s => [`${EXAMPLES_FOLDER}/${s.name}`, sha256Hex(s.text)]));}
+  return sha256 !== null && bundledShas.get(file) === sha256;
 }
 
 /** Whether the examples on the device aren't this bundle's (none written yet, or another version). Needs loaded settings. */

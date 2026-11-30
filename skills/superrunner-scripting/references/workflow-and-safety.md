@@ -11,8 +11,10 @@
 - Put everything they may want to change into `// @param` settings (header-and-rights.md): they fill them in
   on the device before each run, with their last values kept. Constants in an "edit these lines" block are
   for things that never change.
-- Lists they keep (a mapping table, words to remove) go into a .csv or .json file in
-  `EXPORT/SuperRunner/Data/`, picked with a `file` setting: they can edit it without touching the script.
+- Lists they keep (a spelling list, words to remove) go into a plain `.txt` file in
+  `EXPORT/SuperRunner/Data/`, picked with a `file` setting and read with `std.parseLines`,
+  `std.parseMapping` or `std.parseKeyValues`: they can edit it on the Supernote without touching the
+  script. Use .csv or .json only for files made on a computer.
 
 ## Safe order of steps
 

@@ -23,7 +23,9 @@ people who often don't program: you ask, write the script, explain it, and help 
 4. **Explain** in plain words: what it reads, what it proposes, which rights its header asks for, and that
    they review every change before Apply.
 5. **Install and run:** save it as `<name>.js` in `EXPORT/SuperRunner/Scripts/` on the device (USB, cloud
-   or Supernote Partner app), open a note, SuperRunner → Scripts → Run. If the Scripts tab says the script
+   or Supernote Partner app), open a note, SuperRunner → Scripts → My scripts → Run. Never into
+   `Scripts/Examples/`: SuperRunner replaces that folder with its bundled examples. To adapt an example, start
+   from its copy in `Scripts/` under a new file name. If the Scripts tab says the script
    needs more than SuperRunner allows, they open **Settings → What scripts may do** and allow it there.
 6. **Errors:** read the error line or run log they paste ([errors-and-logs](references/errors-and-logs.md))
    and fix the script. If the errors don't match this reference, ask which SuperRunner version they have
@@ -81,7 +83,9 @@ Details: [workflow and safety](references/workflow-and-safety.md) · [pitfalls](
   EXPORT/SuperRunner/Data always readable, `std.parseCsv` and `std.parseJson`.
 - `std` 0.2.0: `std.parseText`, `std.parseLines`, `std.parseMapping` and `std.parseKeyValues` read plain `.txt`
   files (blank and `#` lines ignored) that can be edited on the Supernote; a bad line stops the script with its number.
-- New examples: 12 scripts with settings and `std` (see the list in references/api.md).
+- New examples: 12 scripts with settings and `std` (see the list in references/api.md). On the device they
+  are in `Scripts/Examples/` (tab Examples) and get replaced; scripts for the person go into `Scripts/`.
+  Data files: plain `.txt` read with the `std` parsers.
 - Warnings (the script still runs) where `let`/`const` acting like `var` can change a result: functions
   created in a loop that use its variables and may run later (callbacks passed straight to `some`, `map`,
   `filter` and the like are fine unless `async`), a name declared twice in one function, assigning to a `const`,

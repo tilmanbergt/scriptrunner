@@ -18,6 +18,10 @@
   runner policy. File settings give a handle with `await text()`; files in `EXPORT/SuperRunner/Data/`
   (created at start) are always readable through one. `std.parseCsv`, `std.parseJson`. The run log has
   a `params:` line. Text fields have Kept GTD's Select all · Copy · Cut · Paste strip.
+- **Scripts tab: My scripts and Examples** (`technical-design-examples-and-parsing.md` §7): two tabs with
+  counts; the Examples tab shows first only while there are no own scripts, and the tab chosen stays. An
+  example shows how to change it (copy it to `Scripts/`); one edited on a computer says so and is marked
+  "new", an unchanged one isn't. **Settings → Examples → Write examples again** writes them again.
 - **Faster Scripts tab**: the checked script list is kept in memory by file name, size and modified time, so
   coming back to the tab (Done after a run, closing a script's settings, reopening SuperRunner) lists the folder
   and checks only new or changed scripts; the bundled `std` is checked once, not once per script. **Reload**

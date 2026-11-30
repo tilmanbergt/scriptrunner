@@ -24,7 +24,8 @@ SuperRunner never writes anywhere else on its own. A note changes only when you 
 
 1. Open a note and open SuperRunner. The examples are already there: SuperRunner wrote them to
    `EXPORT/SuperRunner/Scripts/Examples/` when it started.
-2. The [Scripts](scripts-and-runs.md#the-scripts-tab) tab lists them with your own scripts.
+2. The [Scripts](scripts-and-runs.md#the-scripts-tab) tab lists them under **Examples**; your own scripts
+   are under **My scripts**.
 3. Choose **List text boxes** and tap **Run…**. The settings are filled in; tap **Run**.
    [Last run](scripts-and-runs.md#last-run) lists the note's text boxes.
 4. Choose **Mark pages** and run it the same way. Last run lists one change per page; nothing has changed

@@ -22,7 +22,9 @@ people who often don't program: you ask, write the script, explain it, and help 
 4. **Explain** in plain words: what it reads, what it proposes, which rights its header asks for, and that
    they review every change before Apply.
 5. **Install and run:** save it as `<name>.js` in `EXPORT/SuperRunner/Scripts/` on the device (USB, cloud
-   or Supernote Partner app), open a note, SuperRunner → Scripts → Run. If the Scripts tab says the script
+   or Supernote Partner app), open a note, SuperRunner → Scripts → My scripts → Run. Never into
+   `Scripts/Examples/`: SuperRunner replaces that folder with its bundled examples. To adapt an example, start
+   from its copy in `Scripts/` under a new file name. If the Scripts tab says the script
    needs more than SuperRunner allows, they open **Settings → What scripts may do** and allow it there.
 6. **Errors:** read the error line or run log they paste ([errors-and-logs](#errors-and-logs))
    and fix the script. If the errors don't match this reference, ask which SuperRunner version they have
@@ -80,7 +82,9 @@ Details: [workflow and safety](#workflow-and-safety) · [pitfalls](#pitfalls).
   EXPORT/SuperRunner/Data always readable, `std.parseCsv` and `std.parseJson`.
 - `std` 0.2.0: `std.parseText`, `std.parseLines`, `std.parseMapping` and `std.parseKeyValues` read plain `.txt`
   files (blank and `#` lines ignored) that can be edited on the Supernote; a bad line stops the script with its number.
-- New examples: 12 scripts with settings and `std` (see the list in references/api.md).
+- New examples: 12 scripts with settings and `std` (see the list in references/api.md). On the device they
+  are in `Scripts/Examples/` (tab Examples) and get replaced; scripts for the person go into `Scripts/`.
+  Data files: plain `.txt` read with the `std` parsers.
 - Warnings (the script still runs) where `let`/`const` acting like `var` can change a result: functions
   created in a loop that use its variables and may run later (callbacks passed straight to `some`, `map`,
   `filter` and the like are fine unless `async`), a name declared twice in one function, assigning to a `const`,
@@ -350,8 +354,10 @@ doesn't allow. Errors inside it name the script line that called it.
 - Put everything they may want to change into `// @param` settings (header-and-rights.md): they fill them in
   on the device before each run, with their last values kept. Constants in an "edit these lines" block are
   for things that never change.
-- Lists they keep (a mapping table, words to remove) go into a .csv or .json file in
-  `EXPORT/SuperRunner/Data/`, picked with a `file` setting: they can edit it without touching the script.
+- Lists they keep (a spelling list, words to remove) go into a plain `.txt` file in
+  `EXPORT/SuperRunner/Data/`, picked with a `file` setting and read with `std.parseLines`,
+  `std.parseMapping` or `std.parseKeyValues`: they can edit it on the Supernote without touching the
+  script. Use .csv or .json only for files made on a computer.
 
 ## Safe order of steps
 

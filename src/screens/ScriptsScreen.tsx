@@ -4,10 +4,12 @@
  * source and Run. Each script is checked against the runner policy (design-runner-policy.md §5.1):
  * one that needs more than allowed says what, and Run is disabled. Lists page, they never scroll.
  * The source is fully readable: long lines wrap. A script with `// @param` lines shows Run… instead
- * of Run, which opens its settings (design-script-parameters.md §8, step 1).
+ * of Run, which opens its settings (design-script-parameters.md §8, step 1). Two tabs split the person's
+ * scripts from the bundled examples in Scripts/Examples (technical-design-examples-and-parsing.md §7).
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
+import CountTabs from '../ui/CountTabs';
 import PagedSection from '../ui/PagedSection';
 import PillButton from '../ui/PillButton';
 import StatusLine from '../ui/StatusLine';
@@ -17,10 +19,11 @@ import {describeDeclared} from '../domain/params';
 import {Rights, storageRelative} from '../domain/rights';
 import {clockTime} from '../domain/runLogFormat';
 import {displayPath, fileName, SCRIPTS_FOLDER} from '../supernote/devicePaths';
+import {EXAMPLES_FOLDER} from '../domain/limits';
 import {getCurrentFile, isNotePath} from '../supernote/hostContext';
 import {ensureFileReadPermission} from '../supernote/pluginPermissions';
 import {cachedCatalog, loadCatalog, ScriptEntry} from '../runner/scriptCatalog';
-import {subscribeExamples} from '../runner/examples';
+import {isBundledExample, subscribeExamples} from '../runner/examples';
 import {getPolicy, subscribePolicy} from '../runner/policyStore';
 import {hasRunBefore, subscribeSettings} from '../runner/settingsStore';
 import {useEinkRefreshOnLoad} from '../utils/screenRefresh';
@@ -48,9 +51,28 @@ function rowCaption(s: ScriptEntry, fit: Fit | null): string {
   return s.desc ?? s.file;
 }
 
-/** A script that has never run on this device in this version (isolation design §1.4). */
+/**
+ * A script that has never run on this device in this version (isolation design §1.4). A bundled example
+ * exactly as SuperRunner wrote it isn't flagged; one edited on a computer is.
+ */
 function isNew(s: ScriptEntry): boolean {
+  if (s.example && isBundledExample(s.file, s.sha256)) {return false;}
   return s.sha256 !== null && !hasRunBefore(s.file, s.sha256);
+}
+
+type Group = 'mine' | 'examples';
+
+/** The tab last shown, kept while SuperRunner runs (the screen is rebuilt on every return to it); null: not chosen yet. */
+let shownGroup: Group | null = null;
+
+/** Test helper. */
+export function resetShownGroupForTests(): void {
+  shownGroup = null;
+}
+
+/** The person's own scripts first; the examples only while there are none of those. */
+function defaultGroup(all: ScriptEntry[]): Group {
+  return !all.some(s => !s.example) && all.some(s => s.example) ? 'examples' : 'mine';
 }
 
 /** Warnings listed in the detail panel; the rest are in the run log (design-script-isolation.md §13). */
@@ -73,7 +95,10 @@ export default function ScriptsScreen({onRun, onFill, lastRuns, running, onOpenS
   const [loading, setLoading] = useState(() => cachedCatalog() === null);
   const [scripts, setScripts] = useState<ScriptEntry[]>(() => cachedCatalog() ?? []);
   const [status, setStatus] = useState<{text: string; needsRead?: boolean} | null>(null);
-  const [selected, setSelected] = useState<string | null>(() => cachedCatalog()?.[0]?.file ?? null);
+  const [group, setGroupState] = useState<Group>(() => shownGroup ?? defaultGroup(cachedCatalog() ?? []));
+  const [selected, setSelected] = useState<string | null>(
+    () => (cachedCatalog() ?? []).find(s => s.example === (group === 'examples'))?.file ?? null,
+  );
   const [note, setNote] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   /** The Reload link checks every file again, not only new or changed ones. */
@@ -91,9 +116,12 @@ export default function ScriptsScreen({onRun, onFill, lastRuns, running, onOpenS
     const [catalog, current] = await Promise.all([loadCatalog(options), getCurrentFile().catch(() => ({path: null, page: 0}))]);
     setNote(isNotePath(current.path) ? current.path : null);
     if (catalog.ok) {
+      const g = shownGroup ?? defaultGroup(catalog.scripts);
+      const inGroup = catalog.scripts.filter(s => s.example === (g === 'examples'));
       setScripts(catalog.scripts);
+      setGroupState(g);
       setStatus(catalog.foldersReady ? null : {text: "EXPORT/SuperRunner couldn't be created: writing isn't allowed."});
-      setSelected(prev => (prev && catalog.scripts.some(s => s.file === prev) ? prev : catalog.scripts[0]?.file ?? null));
+      setSelected(prev => (prev && inGroup.some(s => s.file === prev) ? prev : inGroup[0]?.file ?? null));
     } else {
       setScripts([]);
       setStatus({text: catalog.message, needsRead: catalog.reason === 'read'});
@@ -105,6 +133,15 @@ export default function ScriptsScreen({onRun, onFill, lastRuns, running, onOpenS
     void load();
   }, [load, reloadKey]);
 
+  const mine = useMemo(() => scripts.filter(s => !s.example), [scripts]);
+  const examples = useMemo(() => scripts.filter(s => s.example), [scripts]);
+  const shown = group === 'examples' ? examples : mine;
+  const setGroup = (g: Group) => {
+    shownGroup = g;
+    setGroupState(g);
+    setSelected((g === 'examples' ? examples : mine)[0]?.file ?? null);
+  };
+
   const current = scripts.find(s => s.file === selected) ?? null;
   const sourceLines = useMemo(() => (current?.source ?? '').replace(/\r\n/g, '\n').split('\n'), [current]);
   const currentFit = current ? fitOf(current.rights, note) : null;
@@ -113,8 +150,17 @@ export default function ScriptsScreen({onRun, onFill, lastRuns, running, onOpenS
   return (
     <View style={styles.root}>
       <View style={styles.left}>
+        <CountTabs<Group>
+          tabs={[
+            {key: 'mine', label: 'My scripts', count: mine.length},
+            {key: 'examples', label: 'Examples', count: examples.length},
+          ]}
+          active={group}
+          onSelect={setGroup}
+          borderColor={borderColor}
+        />
         <PagedSection<ScriptEntry>
-          header={`${displayPath(SCRIPTS_FOLDER)} · ${scripts.length} script${scripts.length === 1 ? '' : 's'}`}
+          header={`${displayPath(group === 'examples' ? `${SCRIPTS_FOLDER}/${EXAMPLES_FOLDER}` : SCRIPTS_FOLDER)} · ${shown.length} script${shown.length === 1 ? '' : 's'}`}
           headerAccessory={
             <Pressable
               onPress={() => {
@@ -125,10 +171,11 @@ export default function ScriptsScreen({onRun, onFill, lastRuns, running, onOpenS
               <Text style={styles.link}>Reload</Text>
             </Pressable>
           }
-          rows={scripts}
+          rows={shown}
           rowHeight={() => ROW_HEIGHT}
           heightKey="scripts:list"
-          emptyHint={loading ? 'Loading…' : 'No scripts yet: put .js files into EXPORT/SuperRunner/Scripts, then tap Reload.'}
+          resetKey={group}
+          emptyHint={loading ? 'Loading…' : emptyHint(group, examples.length)}
           renderRow={s => {
             const on = s.file === selected;
             const last = lastRuns[s.file];
@@ -175,6 +222,7 @@ export default function ScriptsScreen({onRun, onFill, lastRuns, running, onOpenS
               {current.file} · {sourceLines.length} lines
               {current.params.length ? ` · ${current.params.length} setting${current.params.length === 1 ? '' : 's'} to fill in` : ''}
             </Text>
+            {current.example ? <StatusLine text={exampleHint(current)} /> : null}
             {current.desc ? <Text style={styles.desc}>{current.desc}</Text> : null}
             <View style={[styles.facts, {borderColor}]}>
               <Fact label="Runs on" value={note ? fileName(note) : 'no note open'} strong />
@@ -244,6 +292,19 @@ export default function ScriptsScreen({onRun, onFill, lastRuns, running, onOpenS
       </View>
     </View>
   );
+}
+
+function emptyHint(group: Group, exampleCount: number): string {
+  if (group === 'examples') {return 'No examples here: Settings → Write examples again puts them back.';}
+  const examples = exampleCount ? 'The examples are in the Examples tab. ' : '';
+  return `${examples}Your own scripts go into EXPORT/SuperRunner/Scripts (or copy an example there); then tap Reload.`;
+}
+
+function exampleHint(s: ScriptEntry): string {
+  const copy = 'To change it, copy it from Scripts/Examples to Scripts (file manager) and edit the copy on a computer.';
+  return isBundledExample(s.file, s.sha256)
+    ? `Example: replaced when SuperRunner is updated. ${copy}`
+    : `Example, changed since SuperRunner wrote it: it will be replaced when SuperRunner is updated. ${copy}`;
 }
 
 function Fact({label, value, strong}: {label: string; value: string; strong?: boolean}): React.JSX.Element {
