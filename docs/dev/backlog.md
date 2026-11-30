@@ -1,8 +1,24 @@
 # SuperRunner backlog (after 0.2.0)
 
-Status: v3 (2026-11-29), set by Tilman. v2: text box sizing from Kept GTD, lasso and documents deprioritized. v3: geometry with optional custom userData (B16), from the InkStamp comparison. Versions are counted after 0.2.0: **x+1** is the first release after
+Status: v4 (2026-11-30), set by Tilman. v2: text box sizing from Kept GTD, lasso and documents deprioritized. v3: geometry with optional custom userData (B16), from the InkStamp comparison. v4: "Next" with the follow-ups of the bundled examples (B17–B24). Versions are counted after 0.2.0: **x+1** is the first release after
 it. Each item gets requirements and a technical design before code (CLAUDE.md). SDK names refer to
 docs.supernote.com (API reference index, 140 entries). "Device check" = a question for that version's spike.
+
+## Next: follow-ups of the bundled examples (2026-11-30)
+
+From `docs/dev/history/technical-design-examples-and-parsing.md` (steps 1–5 built; §14 decisions). Before
+the next release where marked.
+
+| ID | Item | Notes and open questions |
+|---|---|---|
+| B17 | **Default policy: everything in the current note** (decided by Tilman, before release) | Defaults today: read the current note and add content elements to it. New: also **change and delete keywords** in the current note, and later every other change scripts can make there. Anything beyond the current note (folders, all notes) stays explicitly allowed in Settings. Effect: of the 12 examples, Mark pages and List text boxes run today; Date keyword, Copy keywords and Remove keywords would too (Remove keywords' default note is the open one); the 8 folder examples still need a folder allowed. Open: (1) an existing `runner-policy.json` equal to the old default: upgrade it, or keep it (the person may have chosen it)? (2) Deleting keywords in the current note without the extra "allow deletes?" confirmation, since Apply already confirms removals and Undo exists. (3) The first-start text and `docs/user/settings.md` ("The defaults: …") say what is allowed. Changes `defaultPolicy()` (`domain/policy.ts`) and `design-runner-policy.md`. |
+| B18 | **Examples tab: a line when examples need more than allowed** | After B17 only folder examples are blocked. A line above the list when any example exceeds the policy: "Some examples read or change folders: Settings → What scripts may do." Small; can go with B17. |
+| B19 | **"Allow what this script needs"** on a blocked script | One tap from "● too much" to a confirmation naming exactly what gets widened (e.g. "Change keywords in Note/Work"), then saved to the policy. Policy flow change: needs its own design (who may widen, what the confirmation says, deletes asking once more). |
+| B20 | **Examples a later bundle drops** | Today they stay in `Scripts/Examples/` and their names are logged (decision 1). Options: overwrite with a stub whose `@desc` says it was removed, or a delete limited to `Scripts/Examples/` confirmed in Settings (FILE:DELETE). |
+| B21 | **Optional `file` parameters** | `file` has no `optional`, so a script can't offer "or a list file". Small grammar change in `params.ts` (+ skill, docs); decide when a script needs it. |
+| B22 | **"Copy to my scripts"** on an example | Saves the file-manager step: writes `Scripts/<name>.js` (a new name if it exists). Needs a native write into `Scripts/` limited to that (today only `Scripts/Examples/`). |
+| B23 | **Device test for the examples** (step 6, before release) | Write `docs/dev/device-test-examples.md` and run it: first install; an update over an edited example; a copy under My scripts; the tab kept after Done and the faster return; Settings → Write examples again, and the Settings page still fitting on screen with the new section; every example run once. Also confirm `device-test-0.2.md` #27 (the file picker opens `Data/Examples`). Gradle unit test and `npm run check` pass (Tilman, 2026-11-30). |
+| B24 | **Automated test for gen-examples refusing an example** (scenario E8) | Checked by hand only: a test that runs the generator on a copy with a broken example and expects exit 1 naming the line. |
 
 ## x+1: adding things to notes, note and element details
 
