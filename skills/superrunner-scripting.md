@@ -80,6 +80,7 @@ Details: [workflow and safety](#workflow-and-safety) · [pitfalls](#pitfalls).
   EXPORT/SuperRunner/Data always readable, `std.parseCsv` and `std.parseJson`.
 - `std` 0.2.0: `std.parseText`, `std.parseLines`, `std.parseMapping` and `std.parseKeyValues` read plain `.txt`
   files (blank and `#` lines ignored) that can be edited on the Supernote; a bad line stops the script with its number.
+- New examples: 12 scripts with settings and `std` (see the list in references/api.md).
 - Warnings (the script still runs) where `let`/`const` acting like `var` can change a result: functions
   created in a loop that use its variables and may run later (callbacks passed straight to `some`, `map`,
   `filter` and the like are fine unless `async`), a name declared twice in one function, assigning to a `const`,
@@ -173,20 +174,18 @@ what one particular device does.
 
 In `examples/`, each a working script:
 
-- [copy-keywords-params.js](#copy-keywords-params.js) - Adds the keywords of a note you pick to the open note, on the page you choose. Keywords that page already has are skipped.
-- [count-text-boxes.js](#count-text-boxes.js) - Counts the text boxes in this note. Reads only.
-- [find-keyword-pages-params.js](#find-keyword-pages-params.js) - Lists the pages in a folder that carry a keyword (case and spacing don't matter). Tap a result to go to the page. Changes nothing.
-- [find-pages-std.js](#find-pages-std.js) - Finds pages by keyword and date keyword, using the std library. Changes nothing.
-- [find-pages.js](#find-pages.js) - Finds pages by keyword, date keyword, five-star and file date. Changes nothing.
-- [frame-every-page.js](#frame-every-page.js) - Proposes a small rectangle in the top left corner of every page.
-- [keyword-index.js](#keyword-index.js) - Lists every keyword in a folder with how often it occurs. Changes nothing.
-- [keywords-from-path.js](#keywords-from-path.js) - Adds the folder name and a date found in the file name as keywords on page 1.
-- [list-text-boxes.js](#list-text-boxes.js) - Lists every text box with its page, in Results and as text-boxes.csv. Changes nothing.
-- [read-everything.js](#read-everything.js) - Declares that it reads all notes; refused unless Settings allow that. Changes nothing.
-- [remove-keywords.js](#remove-keywords.js) - Removes keywords that match a pattern from the open note. Asks for confirmation at Apply; Undo afterwards.
-- [standardize-keywords-params.js](#standardize-keywords-params.js) - Renames keyword variants to one spelling, using a mapping table you pick: one "old,new" pair per line, in a .csv file in EXPORT/SuperRunner/Data. Report only, unless Rename is on.
-- [standardize-keywords-std.js](#standardize-keywords-std.js) - Renames keyword variants to one spelling, using the std library. You review every change.
-- [standardize-keywords.js](#standardize-keywords.js) - Renames keyword variants to one spelling (e.g. "gtd", "Gtd " -> "GTD"). You review every change.
+- [add-keyword.js](#add-keyword.js) - Adds one keyword to a page (or every page) of the notes in a folder. Pages that already have it are skipped.
+- [copy-keywords.js](#copy-keywords.js) - Adds the keywords of a note you pick to the open note, on the page you choose. Keywords that page already has are skipped.
+- [date-keyword.js](#date-keyword.js) - Adds today's date (or one you type) as a keyword to the page you are on, e.g. 2026-11-30. The smallest script that changes something.
+- [find-pages.js](#find-pages.js) - Finds pages by keywords, date keyword and five-star in a folder. Tap a result to go to the page. Changes nothing.
+- [folder-check.js](#folder-check.js) - Looks through a folder for notes without keywords, pages without keywords and notes not changed for a long time. Changes nothing.
+- [keyword-index.js](#keyword-index.js) - Lists every keyword in a folder with how often it occurs, and spellings that differ only in case or spaces. Writes keywords.csv. Changes nothing.
+- [keywords-from-path.js](#keywords-from-path.js) - Adds the note's folder name and a date found in its file name as keywords, e.g. "Kunde A/2026-11-12 Kickoff" → "Kunde A", "2026-11-12".
+- [list-text-boxes.js](#list-text-boxes.js) - Lists the text boxes of a note with their page, in Results and as text-boxes.csv / .md. Changes nothing.
+- [mark-pages.js](#mark-pages.js) - Draws a small square in a corner of the pages of the open note that carry a keyword or a five-star (or of every page). Shows how a script draws.
+- [remove-keywords.js](#remove-keywords.js) - Removes keywords from a note: the ones you list, and all starting with a prefix. You confirm the removals at Apply and can undo them.
+- [rename-keyword.js](#rename-keyword.js) - Renames a keyword in a folder, in every spelling (case and spaces don't matter). Where the new name is already on the page, the old one is removed.
+- [standardize-keywords.js](#standardize-keywords.js) - Brings keyword variants to one spelling, using a .txt list from EXPORT/SuperRunner/Data with lines like "gtd, getting things done => GTD". Report only, unless Change is on.
 
 
 ---
@@ -419,8 +418,8 @@ when the run ends without an error. Good for indexes and lists the person wants 
   run and cached. Name the narrowest folder the task allows. `elements()` reads one page at a time and is not cached: across hundreds
   of notes, use keywords, titles and stars, and read elements only where needed.
 - **The plan isn't visible to the script.** `sn.plan.*` only records; `note.keywords()` keeps returning
-  what is in the file. Keep your own list if later decisions depend on earlier plans (see
-  standardize-keywords.js).
+  what is in the file. Keep your own list if later decisions depend on earlier plans, as
+  `std.renameKeywords` does (rename-keyword.js, standardize-keywords.js).
 - **Returned data is read-only.** Keywords, titles and elements are frozen; copy them
   (`.map(k => ({...k}))`) to change fields.
 - **Renames and removals must match.** The keyword must be on that page with exactly that text (case and
@@ -529,7 +528,37 @@ tool for finding out what a script did.
 
 # Examples
 
-## copy-keywords-params.js
+## add-keyword.js
+
+```js
+// @name    Add a keyword to many notes
+// @desc    Adds one keyword to a page (or every page) of the notes in a folder. Pages that already have it are skipped.
+// @read    param:folder
+// @change  keywords in param:folder
+// @use     std
+// @param   keyword text   "Keyword"
+// @param   folder  folder "Notes in" default:current-folder
+// @param   deep    bool   "Include subfolders" default:false
+// @param   page    number "On page" default:1 min:1
+// @param   every   bool   "On every page instead"
+// @param   named   text   "Only notes whose name contains" optional
+
+const std = sn.use('std');
+const { keyword, folder, deep, page, every, named } = sn.params;
+if (keyword.length > std.kw.MAX) sn.log(`The keyword is longer than ${std.kw.MAX} characters and will be shortened.`);
+
+for (const note of await sn.notes({ folder, recursive: deep })) {
+  if (named && !std.kw.norm(note.name).includes(std.kw.norm(named))) continue;
+  const first = every ? 1 : page;
+  const last = every ? note.pageCount : Math.min(page, note.pageCount);
+  if (first > last) { sn.count('notes too short'); continue; }
+  for (let p = first; p <= last; p++) {
+    if (await std.ensureKeyword(note, p, keyword)) sn.count('pages');
+  }
+}
+```
+
+## copy-keywords.js
 
 ```js
 // @name    Copy keywords from another note
@@ -560,399 +589,351 @@ for (const { text } of await source.keywords()) {
 sn.log(`${seen.size} keywords from ${source.name}.`);
 ```
 
-## count-text-boxes.js
+## date-keyword.js
 
 ```js
-// @name Count text boxes
-// @desc Counts the text boxes in this note. Reads only.
-
-const { pageCount } = sn.note();
-let n = 0;
-for (let p = 1; p <= pageCount; p++) {
-  n += (await sn.elements(p, { type: 'textbox' })).length;
-}
-sn.log(`${n} text boxes in ${pageCount} pages`);
-```
-
-## find-keyword-pages-params.js
-
-```js
-// @name    Find pages with a keyword
-// @desc    Lists the pages in a folder that carry a keyword (case and spacing don't matter). Tap a result to go to the page. Changes nothing.
-// @read    param:folder
+// @name    Date keyword on this page
+// @desc    Adds today's date (or one you type) as a keyword to the page you are on, e.g. 2026-11-30. The smallest script that changes something.
+// @change  keywords
 // @use     std
-// @param   keyword text   "Keyword"
-// @param   folder  folder "Folder to search" default:current-folder
-// @param   limit   number "At most this many results" default:50 min:1 max:2000 step:10
+// @param   date   text "Date (empty: today)" optional
+// @param   prefix text "Text before the date, e.g. 'Meeting '" optional
 
 const std = sn.use('std');
-const { keyword, folder, limit } = sn.params;
-let found = 0;
+const { date, prefix } = sn.params;
+const note = sn.note();
 
-for (const note of await sn.notes({ folder })) {
-  for (const { page, text } of await note.keywords()) {
-    if (!std.kw.same(text, keyword)) continue;
-    sn.report.add({ note, page, text: `${note.name} · p. ${page}` });
-    found++;
-    if (found >= limit) break;
-  }
-  if (found >= limit) break;
-}
+const day = date || std.date.iso(new Date());
+if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error(`"${day}" isn't a date like 2026-11-30.`);
 
-sn.log(found >= limit ? `Stopped at ${limit} results.` : `${found} pages with "${keyword}".`);
-```
-
-## find-pages-std.js
-
-```js
-// @name Find pages (with std)
-// @desc Finds pages by keyword and date keyword, using the std library. Changes nothing.
-// @use std
-// @read folder:Note/Work
-const { find } = sn.use('std');
-
-const hits = await find({
-  folder: 'Note/Work',
-  keywords: ['Projekt-X'],
-  dateFrom: '2026-11-01',
-  dateTo: '2026-11-30',
-});
-
-for (const hit of hits) {
-  sn.report.add({ note: hit.note, page: hit.page, text: hit.keywords.join(' · ') });
-}
-sn.log(`${hits.length} pages found`);
+const planned = await std.ensureKeyword(note, note.page, `${prefix || ''}${day}`, 'date keyword');
+sn.log(planned ? `"${prefix || ''}${day}" for page ${note.page}.` : `Page ${note.page} already has that keyword.`);
 ```
 
 ## find-pages.js
 
 ```js
-// @name Find pages
-// @desc Finds pages by keyword, date keyword, five-star and file date. Changes nothing.
-// @read folder:Note/Work
-// The same with the std library: see find-pages-std.js.
+// @name    Find pages
+// @desc    Finds pages by keywords, date keyword and five-star in a folder. Tap a result to go to the page. Changes nothing.
+// @read    param:folder
+// @use     std
+// @param   folder   folder "Folder to search" default:current-folder
+// @param   deep     bool   "Include subfolders" default:true
+// @param   all      text   "Keywords, all of these (a, b, …)" optional
+// @param   any      text   "At least one of these (a, b, …)" optional
+// @param   days     number "Date keyword in the last … days (0: any)" default:0 min:0 max:3650 step:7
+// @param   from     text   "…or date keyword from (YYYY-MM-DD)" optional
+// @param   to       text   "…to (YYYY-MM-DD)" optional
+// @param   starred  bool   "Only pages with a five-star"
+// @param   markdown bool   "Also write the list as pages.md"
 
-// ---- edit these lines ----
-const FOLDER = 'Note/Work';
-const ALL_KEYWORDS = ['Projekt-X'];        // page must have all of these (any case, part match)
-const ANY_KEYWORDS = [];                   // and at least one of these, if any are given
-const DATE_FROM = '2026-11-01';            // date keywords (YYYY-MM-DD…, as Kept GTD writes them) in this range
-const DATE_TO = '2026-11-30';              //   '' = don't filter by date keyword
-const ONLY_STARRED = false;                // only pages with a five-star
-const CHANGED_SINCE = '';                  // only notes whose file changed on/after this date, '' = any
-// --------------------------
+const std = sn.use('std');
+const { folder, deep, all, any, days, from, to, starred, markdown } = sn.params;
 
-const ISO = /^\d{4}-\d{2}-\d{2}/;
-const has = (list, wanted) => list.some(k => k.toLowerCase().includes(wanted.toLowerCase()));
-
-const notes = await sn.notes({ folder: FOLDER, recursive: true });
-let hits = 0;
-
-for (const note of notes) {
-  if (CHANGED_SINCE && note.mtime < new Date(CHANGED_SINCE)) continue;
-
-  const perPage = new Map();                       // page -> [keyword text]
-  for (const kw of await note.keywords()) {
-    perPage.set(kw.page, [...(perPage.get(kw.page) || []), kw.text]);
-  }
-  const starred = ONLY_STARRED ? new Set(await note.stars()) : null;
-
-  for (let page = 1; page <= note.pageCount; page++) {
-    const kws = perPage.get(page) || [];
-    if (!ALL_KEYWORDS.every(w => has(kws, w))) continue;
-    if (ANY_KEYWORDS.length && !ANY_KEYWORDS.some(w => has(kws, w))) continue;
-    if (starred && !starred.has(page)) continue;
-
-    let date = '';
-    if (DATE_FROM || DATE_TO) {
-      const dates = kws.map(k => (k.match(ISO) || [''])[0]).filter(Boolean).sort();
-      date = dates.find(d => (!DATE_FROM || d >= DATE_FROM) && (!DATE_TO || d <= DATE_TO)) || '';
-      if (!date) continue;
-    }
-
-    hits++;
-    const why = [date, ...kws.filter(k => !ISO.test(k))].filter(Boolean).join(' · ');
-    sn.report.add({ note, page, text: why || '(no keywords)' });
-  }
+const list = s => (s ? s.split(',').map(std.text.clean).filter(Boolean) : []);
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+for (const d of [from, to]) {
+  if (d && !ISO.test(d)) throw new Error(`"${d}" isn't a date like 2026-11-30.`);
+}
+const dateFrom = days > 0 ? std.date.daysAgo(days) : from;
+const dateTo = days > 0 ? std.date.iso(new Date()) : to;
+if (!list(all).length && !list(any).length && !dateFrom && !dateTo && !starred) {
+  throw new Error('Give at least one filter: a keyword, a date or "five-star".');
 }
 
-sn.log(`${hits} pages found in ${notes.length} notes`);
+const hits = await std.find({
+  folder, recursive: deep,
+  keywords: list(all), anyKeywords: list(any),
+  dateFrom, dateTo, starred,
+});
+
+const md = [`# Pages in ${folder}`, ''];
+for (const [note, pages] of std.groupBy(hits, h => h.note)) {
+  md.push(`## ${note.name}`, '');
+  for (const { page, keywords } of pages) {
+    const why = keywords.join(' · ') || '(no keywords)';
+    sn.report.add({ note, page, text: `${note.name} · p. ${page} · ${why}` });
+    md.push(`- p. ${page}: ${why}`);
+  }
+  md.push('');
+}
+if (markdown && hits.length) sn.out.write('pages.md', md.join('\n'));
+sn.log(`${hits.length} pages found.`);
 ```
 
-## frame-every-page.js
+## folder-check.js
 
 ```js
-// @name Frame every page
-// @desc Proposes a small rectangle in the top left corner of every page.
-// @change elements
+// @name    Folder check
+// @desc    Looks through a folder for notes without keywords, pages without keywords and notes not changed for a long time. Changes nothing.
+// @read    param:folder
+// @use     std
+// @param   folder folder "Folder to check" default:current-folder
+// @param   deep   bool   "Include subfolders" default:true
+// @param   days   number "Not changed for at least … days" default:180 min:1 step:30
+// @param   pages  bool   "Also list single pages without keywords"
 
-const { pageCount } = sn.note();
-for (let p = 1; p <= pageCount; p++) {
-  sn.plan.addRect(p, { x: 20, y: 20, w: 100, h: 100 });
+const std = sn.use('std');
+const { folder, deep, days, pages } = sn.params;
+const before = std.date.daysAgo(days);
+
+const notes = await sn.notes({ folder, recursive: deep });
+const noKeywords = [];
+const stale = [];
+const bare = [];   // {note, page}
+
+for (const note of notes) {
+  sn.count('notes');
+  sn.count('pages', note.pageCount);
+  const kws = await note.keywords();
+  sn.count('keywords', kws.length);
+  sn.count('five-star pages', (await note.stars()).length);
+  if (!kws.length) noKeywords.push(note);
+  else if (pages) {
+    const tagged = new Set(kws.map(k => k.page));
+    for (let page = 1; page <= note.pageCount; page++) if (!tagged.has(page)) bare.push({ note, page });
+  }
+  if (std.date.iso(note.mtime) < before) stale.push(note);
 }
+
+sn.section('Notes without any keyword');
+for (const note of noKeywords) sn.report.add({ note, page: 1, text: `${note.path} · ${note.pageCount} pages` });
+
+sn.section(`Not changed since ${before}`);
+stale.sort((a, b) => a.mtime - b.mtime);
+for (const note of stale) sn.report.add({ note, page: 1, text: `${note.path} · ${std.date.iso(note.mtime)}` });
+
+if (pages) {
+  sn.section('Pages without keywords');
+  for (const { note, page } of bare) sn.report.add({ note, page, text: `${note.name} · p. ${page}` });
+}
+
+sn.log(`${notes.length} notes: ${noKeywords.length} without keywords, ${stale.length} unchanged for ${days}+ days.`);
 ```
 
 ## keyword-index.js
 
 ```js
-// @name Keyword index
-// @desc Lists every keyword in a folder with how often it occurs. Changes nothing.
-// @read folder:Note
+// @name    Keyword index
+// @desc    Lists every keyword in a folder with how often it occurs, and spellings that differ only in case or spaces. Writes keywords.csv. Changes nothing.
+// @read    param:folder
+// @use     std
+// @param   folder folder "Folder" default:current-folder
+// @param   deep   bool   "Include subfolders" default:true
+// @param   min    number "Only keywords used at least … times" default:1 min:1
 
-// ---- edit these lines ----
-const FOLDER = 'Note';
-const SHOW_VARIANTS = true;   // log keywords that differ only in case or spaces
-// --------------------------
+const std = sn.use('std');
+const { folder, deep, min } = sn.params;
 
-const notes = await sn.notes({ folder: FOLDER, recursive: true });
-const byKeyword = new Map();   // keyword -> {count, notes: Set, first: {note, page}}
-
+const all = [];   // {note, page, text}
+const notes = await sn.notes({ folder, recursive: deep });
 for (const note of notes) {
-  for (const kw of await note.keywords()) {
-    const entry = byKeyword.get(kw.text) || { count: 0, notes: new Set(), first: { note, page: kw.page } };
-    entry.count++;
-    entry.notes.add(note.path);
-    byKeyword.set(kw.text, entry);
-  }
+  for (const { page, text } of await note.keywords()) all.push({ note, page, text });
 }
 
-const sorted = [...byKeyword.entries()].sort((a, b) => b[1].count - a[1].count);
-for (const [text, e] of sorted) {
-  sn.report.add({ note: e.first.note, page: e.first.page, text: `${text} · ${e.count}× in ${e.notes.size} notes` });
+const byText = std.groupBy(all, k => k.text);
+const rows = [...byText].sort((a, b) => b[1].length - a[1].length);
+const csv = ['keyword,count,notes'];
+
+sn.section('Keywords');
+for (const [text, uses] of rows) {
+  const noteCount = new Set(uses.map(u => u.note.path)).size;
+  csv.push(`"${text.replace(/"/g, '""')}",${uses.length},${noteCount}`);
+  if (uses.length < min) continue;
+  sn.report.add({ note: uses[0].note, page: uses[0].page, text: `${text} · ${uses.length}× in ${noteCount} notes` });
 }
 
-if (SHOW_VARIANTS) {
-  const groups = new Map();
-  for (const [text] of sorted) {
-    const key = text.toLowerCase().replace(/\s+/g, '');
-    groups.set(key, [...(groups.get(key) || []), text]);
-  }
-  for (const variants of groups.values()) {
-    if (variants.length > 1) sn.log(`variants: ${variants.map(v => `"${v}"`).join(', ')}`);
-  }
+sn.section('Spelling variants');
+for (const variants of std.groupBy(byText.keys(), std.kw.norm).values()) {
+  if (variants.length < 2) continue;
+  const first = byText.get(variants[0])[0];
+  sn.report.add({ note: first.note, page: first.page, text: variants.map(v => `"${v}"`).join(', ') });
+  sn.count('variant groups');
 }
 
-sn.log(`${byKeyword.size} keywords in ${notes.length} notes`);
+sn.out.write('keywords.csv', csv.join('\n') + '\n');
+sn.log(`${byText.size} keywords in ${notes.length} notes.`);
 ```
 
 ## keywords-from-path.js
 
 ```js
-// @name Keywords from folder and file name
-// @desc Adds the folder name and a date found in the file name as keywords on page 1.
-// @read folder:Note/Work
-// @change keywords in folder:Note/Work
-//
-// Example: Note/Work/Kunde A/2026-11-12 Kickoff.note
-//   -> keywords "Kunde A" and "2026-11-12" on page 1 (if not there yet)
+// @name    Keywords from folder and file name
+// @desc    Adds the note's folder name and a date found in its file name as keywords, e.g. "Kunde A/2026-11-12 Kickoff" → "Kunde A", "2026-11-12".
+// @read    param:folder
+// @change  keywords in param:folder
+// @use     std
+// @param   folder  folder "Notes in" default:current-folder
+// @param   name    bool   "Add the note's folder name" default:true
+// @param   parents bool   "…and the folders above it, up to the one picked"
+// @param   date    bool   "Add a date from the file name" default:true
+// @param   page    number "On page" default:1 min:1
 
-// ---- edit these lines ----
-const FOLDER = 'Note/Work';
-const ADD_FOLDER_NAME = true;      // the note's own folder ("Kunde A")
-const ADD_PARENT_FOLDERS = false;  // also every folder between FOLDER and the note
-const ADD_DATE = true;             // YYYY-MM-DD or YYYYMMDD or DD.MM.YYYY in the file name
-const PAGE = 1;
-// --------------------------
+const std = sn.use('std');
+const { folder, name, parents, date, page } = sn.params;
 
-const MAX = 43;   // Supernote's keyword length limit
-
-function dateFromName(name) {
-  let m = name.match(/(\d{4})-(\d{2})-(\d{2})/) || name.match(/(?:^|\D)(\d{4})(\d{2})(\d{2})(?:\D|$)/);
-  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
-  m = name.match(/(\d{1,2})\.(\d{1,2})\.(\d{4})/);
-  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
-  return null;
-}
-
-const notes = await sn.notes({ folder: FOLDER, recursive: true });
-let added = 0;
-
+const notes = await sn.notes({ folder, recursive: true });
 for (const note of notes) {
+  if (page > note.pageCount) continue;
+  const below = note.folder.slice(folder.length).split('/').filter(Boolean);   // folders under the picked one
   const wanted = [];
-  const below = note.folder.slice(FOLDER.length).split('/').filter(Boolean);   // folders under FOLDER
-  if (ADD_PARENT_FOLDERS) wanted.push(...below.slice(0, -1));
-  if (ADD_FOLDER_NAME && below.length) wanted.push(below[below.length - 1]);
-  if (ADD_DATE) {
-    const d = dateFromName(note.name);
-    if (d) wanted.push(d);
-  }
-
-  const existing = (await note.keywords()).filter(k => k.page === PAGE).map(k => k.text.toLowerCase());
+  if (parents) wanted.push(...below.slice(0, -1));
+  if (name && below.length) wanted.push(below[below.length - 1]);
+  const d = date ? std.date.fromName(note.name) : null;
+  if (d) wanted.push(d);
   for (const text of wanted) {
-    if (existing.includes(text.toLowerCase())) continue;
-    if (text.length > MAX) { sn.log(`skipped, too long: "${text}" (${note.name})`); continue; }
-    sn.plan.addKeyword(note, PAGE, text);
-    existing.push(text.toLowerCase());
-    added++;
+    if (await std.ensureKeyword(note, page, text, `from ${note.path}`)) sn.count('keywords');
   }
 }
-
-sn.log(`${added} keywords proposed for ${notes.length} notes`);
+sn.log(`${notes.length} notes looked at.`);
 ```
 
 ## list-text-boxes.js
 
 ```js
-// @name List text boxes
-// @desc Lists every text box with its page, in Results and as text-boxes.csv. Changes nothing.
+// @name    List text boxes
+// @desc    Lists the text boxes of a note with their page, in Results and as text-boxes.csv / .md. Changes nothing.
+// @read    param:note
+// @use     std
+// @param   note     note "Note" default:current
+// @param   contains text "Only text boxes containing" optional
 
-const { pageCount, name } = sn.note();
-const rows = ['page,text'];
-for (let p = 1; p <= pageCount; p++) {
-  for (const box of await sn.elements(p, { type: 'textbox' })) {
-    const text = (box.text || '').replace(/\s+/g, ' ').trim();
-    sn.report.add({ page: p, text: text || '(empty)' });
-    rows.push(`${p},"${text.replace(/"/g, '""')}"`);
+const std = sn.use('std');
+const { note, contains } = sn.params;
+
+const csv = ['page,text'];
+const md = [`# Text boxes in ${note.name}`, ''];
+for (let page = 1; page <= note.pageCount; page++) {
+  for (const box of await note.elements(page, { type: 'textbox' })) {
+    const text = std.text.clean(box.text || '');
+    if (contains && !std.kw.norm(text).includes(std.kw.norm(contains))) continue;
+    sn.report.add({ note, page, text: text || '(empty)' });
+    csv.push(`${page},"${text.replace(/"/g, '""')}"`);
+    md.push(`- p. ${page}: ${text}`);
     sn.count('text boxes');
   }
 }
-sn.out.write('text-boxes.csv', rows.join('\n') + '\n');
-sn.log(`${rows.length - 1} text boxes in ${name}`);
+sn.out.write('text-boxes.csv', csv.join('\n') + '\n');
+sn.out.write('text-boxes.md', md.join('\n') + '\n');
+sn.log(`${csv.length - 1} text boxes in ${note.name}.`);
 ```
 
-## read-everything.js
+## mark-pages.js
 
 ```js
-// @name Read every note (policy test)
-// @desc Declares that it reads all notes; refused unless Settings allow that. Changes nothing.
-// @read all
+// @name    Mark pages
+// @desc    Draws a small square in a corner of the pages of the open note that carry a keyword or a five-star (or of every page). Shows how a script draws.
+// @change  elements
+// @use     std
+// @param   keyword text   "Pages with this keyword (empty: all)" optional
+// @param   starred bool   "Or with a five-star"
+// @param   size    number "Square size (pixels)" default:60 min:10 max:400 step:10
+// @param   x       number "Distance from the left" default:20 min:0
+// @param   y       number "Distance from the top" default:20 min:0
 
-sn.log('this line only appears if Settings allow reading all notes');
+const std = sn.use('std');
+const { keyword, starred, size, x, y } = sn.params;
+const note = sn.note();
+
+const pages = new Set();
+if (keyword) for (const k of await note.keywords()) if (std.kw.same(k.text, keyword)) pages.add(k.page);
+if (starred) for (const p of await note.stars()) pages.add(p);
+const all = !keyword && !starred;
+
+for (let page = 1; page <= note.pageCount; page++) {
+  if (!all && !pages.has(page)) continue;
+  sn.plan.addRect(page, { x, y, w: size, h: size }, { why: all ? 'every page' : keyword || 'five-star' });
+  sn.count('pages');
+}
 ```
 
 ## remove-keywords.js
 
 ```js
-// @name Remove keywords
-// @desc Removes keywords that match a pattern from the open note. Asks for confirmation at Apply; Undo afterwards.
-// @read current
-// @delete keywords
-// For a whole folder: // @read folder:…, // @delete keywords in folder:…, and sn.notes() instead of sn.note().
-
-// ---- edit these lines ----
-const PATTERNS = [
-  /^todo-/i,          // an old prefix
-  /^(test|tmp)$/i,
-];
-// --------------------------
-
-const note = sn.note();
-let count = 0;
-
-for (const kw of await note.keywords()) {
-  if (PATTERNS.some(p => p.test(kw.text))) {
-    sn.plan.removeKeyword(note, kw.page, kw.text);
-    count++;
-  }
-}
-
-sn.log(`${count} keywords to remove in ${note.name}`);
-```
-
-## standardize-keywords-params.js
-
-```js
-// @name    Standardize keywords (mapping table)
-// @desc    Renames keyword variants to one spelling, using a mapping table you pick: one "old,new" pair per line, in a .csv file in EXPORT/SuperRunner/Data. Report only, unless Rename is on.
-// @read    param:source, param:mapping
-// @change  keywords in param:source
+// @name    Remove keywords
+// @desc    Removes keywords from a note: the ones you list, and all starting with a prefix. You confirm the removals at Apply and can undo them.
+// @read    param:note
+// @delete  keywords in param:note
 // @use     std
-// @param   source  folder "Notes to scan" default:current-folder
-// @param   deep    bool   "Include subfolders" default:true
-// @param   mapping file   "Mapping table" accept:.csv in:EXPORT/SuperRunner/Data
-// @param   rename  bool   "Rename (off: only report)"
-// @param   prefix  text   "Only keywords starting with" optional
+// @param   note   note "From note" default:current
+// @param   words  text "These keywords (a, b, …)" optional
+// @param   prefix text "And all starting with" optional
 
 const std = sn.use('std');
-const { source, deep, mapping, rename, prefix } = sn.params;
-const map = std.parseCsv(await mapping.text()).map;
-sn.log(`${map.size} mappings from ${mapping.name}`);
+const { note, words, prefix } = sn.params;
+const listed = words ? words.split(',').map(std.text.clean).filter(Boolean) : [];
+if (!listed.length && !prefix) throw new Error('Give keywords to remove or a prefix.');
 
-for (const note of await sn.notes({ folder: source, recursive: deep })) {
-  for (const { page, text } of await note.keywords()) {
-    if (prefix && !text.startsWith(prefix)) continue;
-    const to = map.get(text);
-    if (!to || to === text) continue;
-    sn.count('variants found');
-    sn.report.add({ note, page, text: `${text} → ${to}` });
-    if (rename) sn.plan.renameKeyword(note, page, text, to, { why: `mapping table ${mapping.name}` });
-  }
+const matches = text =>
+  listed.some(w => std.kw.same(w, text)) || (!!prefix && std.kw.norm(text).startsWith(std.kw.norm(prefix)));
+
+for (const { page, text } of await note.keywords()) {
+  if (!matches(text)) continue;
+  sn.plan.removeKeyword(note, page, text);
+  sn.count('keywords to remove');
 }
 ```
 
-## standardize-keywords-std.js
+## rename-keyword.js
 
 ```js
-// @name Standardize keywords (with std)
-// @desc Renames keyword variants to one spelling, using the std library. You review every change.
-// @use std
-// @read folder:Note
-// @change keywords in folder:Note
-// @delete keywords in folder:Note
-const { renameKeywords } = sn.use('std');
+// @name    Rename a keyword
+// @desc    Renames a keyword in a folder, in every spelling (case and spaces don't matter). Where the new name is already on the page, the old one is removed.
+// @read    param:folder
+// @change  keywords in param:folder
+// @delete  keywords in param:folder
+// @use     std
+// @param   from   text   "Old keyword"
+// @param   to     text   "New keyword"
+// @param   folder folder "Notes in" default:current-folder
+// @param   deep   bool   "Include subfolders" default:true
 
-const TABLE = {
-  'GTD': ['getting things done'],
-  'Projekt-X': ['projekt x', 'projektx', 'proj-x'],
-  'Meeting': ['besprechung', 'mtg'],
-};
+const std = sn.use('std');
+const { from, to, folder, deep } = sn.params;
+if (to.length > std.kw.MAX) throw new Error(`"${to}" is longer than ${std.kw.MAX} characters.`);
 
-for (const note of await sn.notes({ folder: 'Note', recursive: true })) {
-  const { renamed, removed } = await renameKeywords(note, TABLE);
+const table = {};
+table[to] = [from];
+for (const note of await sn.notes({ folder, recursive: deep })) {
+  const { renamed, removed } = await std.renameKeywords(note, table, `"${from}" → "${to}"`);
   sn.count('renamed', renamed);
-  sn.count('duplicates removed', removed);
+  sn.count('removed as duplicates', removed);
 }
 ```
 
 ## standardize-keywords.js
 
 ```js
-// @name Standardize keywords
-// @desc Renames keyword variants to one spelling (e.g. "gtd", "Gtd " -> "GTD"). You review every change.
-// @read folder:Note
-// @change keywords in folder:Note
-// @delete keywords in folder:Note
-// Run "Keyword index" first to see which variants exist. With std: standardize-keywords-std.js.
+// @name    Standardize keywords (spelling list)
+// @desc    Brings keyword variants to one spelling, using a .txt list from EXPORT/SuperRunner/Data with lines like "gtd, getting things done => GTD". Report only, unless Change is on.
+// @read    param:source, param:list
+// @change  keywords in param:source
+// @delete  keywords in param:source
+// @use     std
+// @param   source folder "Notes to scan" default:current-folder
+// @param   deep   bool   "Include subfolders" default:true
+// @param   list   file   "Spelling list" accept:.txt in:EXPORT/SuperRunner/Data default:EXPORT/SuperRunner/Data/Examples/keyword-map.txt
+// @param   change bool   "Change (off: only report)"
 
-// ---- edit these lines ----
-const FOLDER = 'Note';
-// canonical spelling -> variants. Variants match in any case, ignoring outer spaces.
-const MAP = {
-  'GTD': ['gtd', 'getting things done'],
-  'Projekt-X': ['projekt x', 'projektx', 'proj-x'],
-  'Meeting': ['meeting', 'besprechung', 'mtg'],
-};
-// Also fix pure case/space variants of the canonical names themselves ("gtd " -> "GTD").
-const FIX_CASE = true;
-// --------------------------
+const std = sn.use('std');
+const { source, deep, list, change } = sn.params;
 
-const lookup = new Map();   // normalized variant -> canonical
-for (const [canonical, variants] of Object.entries(MAP)) {
-  for (const v of variants) lookup.set(v.trim().toLowerCase(), canonical);
-  if (FIX_CASE) lookup.set(canonical.toLowerCase(), canonical);
-}
+// Lines like "gtd, getting things done => GTD"; the right spelling also fixes its own case variants.
+const { map, table } = std.parseMapping(await list.text(), { name: list.name });
+sn.log(`${Object.keys(table).length} spellings from ${list.name}`);
 
-const notes = await sn.notes({ folder: FOLDER, recursive: true });
-let renamed = 0, removed = 0;
-
-for (const note of notes) {
-  // What sn returns is read-only: copy, so a rename can be noted for the next keyword on the page.
-  const keywords = (await note.keywords()).map(k => ({ page: k.page, text: k.text }));
-  for (const kw of keywords) {
-    const canonical = lookup.get(kw.text.trim().toLowerCase());
-    if (!canonical || canonical === kw.text) continue;
-
-    const alreadyThere = keywords.some(o => o !== kw && o.page === kw.page && o.text === canonical);
-    if (alreadyThere) {
-      sn.plan.removeKeyword(note, kw.page, kw.text, { why: `duplicate of "${canonical}"` });
-      removed++;
-    } else {
-      sn.plan.renameKeyword(note, kw.page, kw.text, canonical);
-      kw.text = canonical;   // a second variant on the same page becomes a duplicate
-      renamed++;
-    }
+for (const note of await sn.notes({ folder: source, recursive: deep })) {
+  if (change) {
+    const { renamed, removed } = await std.renameKeywords(note, table, `list ${list.name}`);
+    sn.count('renamed', renamed);
+    sn.count('removed as duplicates', removed);
+    continue;
+  }
+  for (const { page, text } of await note.keywords()) {
+    const right = map.get(std.kw.norm(text));
+    if (!right || right === text) continue;
+    sn.report.add({ note, page, text: `${text} → ${right}` });
+    sn.count('variants found');
   }
 }
-
-sn.log(`${renamed} renames, ${removed} duplicates removed, in ${notes.length} notes`);
 ```

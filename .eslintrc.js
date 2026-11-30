@@ -27,9 +27,9 @@ module.exports = {
   },
   overrides: [
     {
-      // User scripts and bundled libraries: run by SuperRunner with `sn` (and `exports`) in scope,
+      // User scripts, test scripts and bundled libraries: run by SuperRunner with `sn` (and `exports`) in scope,
       // top-level await and return allowed.
-      files: ['examples/scripts/**/*.js', 'src/stdlib/*.js'],
+      files: ['examples/scripts/**/*.js', 'docs/dev/test-scripts/**/*.js', 'src/stdlib/*.js'],
       globals: {sn: 'readonly', exports: 'writable'},
       parserOptions: {
         sourceType: 'script',

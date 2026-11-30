@@ -9,8 +9,8 @@
   run and cached. Name the narrowest folder the task allows. `elements()` reads one page at a time and is not cached: across hundreds
   of notes, use keywords, titles and stars, and read elements only where needed.
 - **The plan isn't visible to the script.** `sn.plan.*` only records; `note.keywords()` keeps returning
-  what is in the file. Keep your own list if later decisions depend on earlier plans (see
-  standardize-keywords.js).
+  what is in the file. Keep your own list if later decisions depend on earlier plans, as
+  `std.renameKeywords` does (rename-keyword.js, standardize-keywords.js).
 - **Returned data is read-only.** Keywords, titles and elements are frozen; copy them
   (`.map(k => ({...k}))`) to change fields.
 - **Renames and removals must match.** The keyword must be on that page with exactly that text (case and

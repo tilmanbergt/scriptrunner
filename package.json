@@ -8,10 +8,11 @@
     "start": "react-native start",
     "test": "jest",
     "typecheck": "tsc --noEmit",
-    "check": "node scripts/gen-user-docs.mjs --check && node scripts/gen-std.mjs --check && node scripts/gen-skill.mjs --check && tsc --noEmit && eslint . && jest",
+    "check": "node scripts/gen-user-docs.mjs --check && node scripts/gen-std.mjs --check && node scripts/gen-skill.mjs --check && node scripts/gen-examples.mjs --check && tsc --noEmit && eslint . && jest",
     "gen-docs": "node scripts/gen-user-docs.mjs",
     "gen-std": "node scripts/gen-std.mjs",
-    "gen-skill": "node scripts/gen-skill.mjs"
+    "gen-skill": "node scripts/gen-skill.mjs",
+    "gen-examples": "node scripts/gen-examples.mjs"
   },
   "dependencies": {
     "@react-native-clipboard/clipboard": "^1.16.3",

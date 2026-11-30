@@ -219,19 +219,35 @@ test('the catalog lists the parameters, and a broken @param line is the script\'
   expect(c.scripts.find(s => s.file === 'bad.js')!.problem).toMatch(/^line 1: @param: "choice" isn't a parameter type/);
 });
 
-test('the example script with std.parseCsv runs on a mapping table (report only, then rename)', async () => {
-  const {readFileSync} = require('fs') as typeof import('fs');
-  const src = readFileSync(`${__dirname}/../../examples/scripts/standardize-keywords-params.js`, 'utf8');
-  device.scripts.set('example.js', src);
+test('std.parseCsv in a run: a mapping table, report only, then rename', async () => {
+  device.scripts.set('csv.js', [
+    '// @read   param:source, param:mapping',
+    '// @change keywords in param:source',
+    '// @use    std',
+    '// @param  source  folder "Notes" default:current-folder',
+    '// @param  mapping file   "Table" accept:.csv in:EXPORT/SuperRunner/Data',
+    '// @param  rename  bool   "Rename"',
+    'const std = sn.use("std");',
+    'const { source, mapping, rename } = sn.params;',
+    'const table = std.parseCsv(await mapping.text()).map;',
+    'sn.log(`${table.size} mappings from ${mapping.name}`);',
+    'for (const note of await sn.notes({ folder: source })) {',
+    '  for (const { page, text } of await note.keywords()) {',
+    '    const to = table.get(text);',
+    '    if (to && to !== text && rename) sn.plan.renameKeyword(note, page, text, to);',
+    '  }',
+    '}',
+  ].join('\n'));
   device.files.set(MAP, 'old,new\n"gtd",GTD\nproj-x, Project X \n');
-  await startRun('example.js', {input: {values: {source: 'Note/Work', deep: true, mapping: 'EXPORT/SuperRunner/Data/keyword-map.csv', rename: false, prefix: ''}}});
-  let s = getRunState()!;
-  expect(s.status).toBe('done');
-  expect(s.plan).toBeNull();
+  const values = {source: 'Note/Work', mapping: 'EXPORT/SuperRunner/Data/keyword-map.csv', rename: false};
+  await startRun('csv.js', {input: {values}});
+  expect(getRunState()!.status).toBe('done');
+  expect(getRunState()!.plan).toBeNull();
   expect(lines()).toContain('log 3 mappings from keyword-map.csv');
-  await startRun('example.js', {input: {values: {source: 'Note/Work', deep: true, mapping: 'EXPORT/SuperRunner/Data/keyword-map.csv', rename: true, prefix: 'proj'}}});
-  s = getRunState()!;
-  expect(s.plan!.changes.map(c => (c.kind === 'renameKeyword' ? `${c.from} → ${c.to}` : c.kind))).toEqual(['proj-x → Project X']);
+  await startRun('csv.js', {input: {values: {...values, rename: true}}});
+  expect(getRunState()!.plan!.changes.map(c => (c.kind === 'renameKeyword' ? `${c.note.split('/').pop()} ${c.from} → ${c.to}` : c.kind)).sort()).toEqual([
+    'Meeting.note gtd → GTD', 'Meeting.note proj-x → Project X', 'Plan.note gtd → GTD',
+  ]);
 });
 
 test('std.parseCsv and parseJson name the line of a broken file', async () => {
@@ -247,15 +263,9 @@ test('std.parseCsv and parseJson name the line of a broken file', async () => {
   expect(getRunState()!.message).toMatch(/parseCsv: line 1 of the CSV: a quote "…" isn't closed/);
 });
 
-test('the number and note examples: a result limit, and keywords copied from a picked note', async () => {
+test('the note example (copy-keywords.js): keywords copied from a picked note', async () => {
   const {readFileSync} = require('fs') as typeof import('fs');
-  const ex = (f: string) => readFileSync(`${__dirname}/../../examples/scripts/${f}`, 'utf8');
-  device.scripts.set('find.js', ex('find-keyword-pages-params.js'));
-  await startRun('find.js', {input: {values: {keyword: 'GTD', folder: 'Note/Work', limit: 1}}});
-  expect(getRunState()!.results!.rows.filter(r => 'page' in r)).toHaveLength(1);
-  expect(lines()).toContain('log Stopped at 1 results.');
-
-  device.scripts.set('copy.js', ex('copy-keywords-params.js'));
+  device.scripts.set('copy.js', readFileSync(`${__dirname}/../../examples/scripts/copy-keywords.js`, 'utf8'));
   await startRun('copy.js', {input: {values: {source: 'Note/Work/Plan.note', page: 2, only: ''}}});
   expect(getRunState()!.plan!.changes.map(c => (c.kind === 'addKeyword' ? `p. ${c.page + 1} ${c.text}` : c.kind))).toEqual(['p. 2 gtd']);
   await startRun('copy.js', {input: {values: {source: 'Note/Work/Meeting.note', page: 1, only: ''}}});
@@ -263,3 +273,4 @@ test('the number and note examples: a result limit, and keywords copied from a p
   await startRun('copy.js', {input: {values: {source: 'Note/Home/List.note', page: 1, only: ''}}});
   expect(getRunState()!.message).toMatch(/^"Copy keywords from": Not allowed: reads Note\/Home\/List.note/);
 });
+

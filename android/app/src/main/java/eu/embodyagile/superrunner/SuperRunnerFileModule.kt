@@ -15,7 +15,8 @@ import java.io.FileOutputStream
  *
  * Root-locked: it takes file names, never paths, and only touches Scripts/, Logs/ and
  * settings.json below EXPORT/SuperRunner (SuperRunnerPaths), plus the runner policy in the plugin host's
- * private folder (plugin-data/<pluginID>/runner-policy.json). It holds no delete and no general write. The one call that
+ * private folder (plugin-data/<pluginID>/runner-policy.json). It holds no delete and no general write;
+ * writeExample writes only the bundled examples into Scripts/Examples and Data/Examples. The one call that
  * takes a path, statNote, only reads a .note file's size and date. listFiles and readTextFile only read,
  * in the standard folders, through SuperRunnerPaths' checks (design-script-parameters.md §7).
  *
@@ -48,19 +49,25 @@ class SuperRunnerFileModule(reactContext: ReactApplicationContext) : ReactContex
         }
     }
 
+    /** The scripts in Scripts/ and in Scripts/Examples/ (named "Examples/<name>"); no other subfolder. */
     @ReactMethod
     fun listScripts(promise: Promise) {
         try {
             val list = Arguments.createArray()
-            val files = paths.scripts.listFiles() ?: emptyArray()
-            for (f in files.sortedBy { it.name.lowercase() }) {
-                if (!f.isFile || !SuperRunnerPaths.SCRIPT_NAME.matches(f.name) || f.name.startsWith(".")) continue
-                val entry = Arguments.createMap()
-                entry.putString("name", f.name)
-                entry.putDouble("size", f.length().toDouble())
-                entry.putDouble("mtimeMs", f.lastModified().toDouble())
-                list.pushMap(entry)
+            fun add(dir: File, prefix: String) {
+                val files = dir.listFiles() ?: emptyArray()
+                for (f in files.sortedBy { it.name.lowercase() }) {
+                    if (!f.isFile || !SuperRunnerPaths.SCRIPT_NAME.matches(f.name) || f.name.startsWith(".")) continue
+                    val entry = Arguments.createMap()
+                    entry.putString("name", prefix + f.name)
+                    entry.putDouble("size", f.length().toDouble())
+                    entry.putDouble("mtimeMs", f.lastModified().toDouble())
+                    list.pushMap(entry)
+                }
             }
+            add(paths.scripts, "")
+            val examples = try { paths.scriptExamples() } catch (e: SecurityException) { null }
+            if (examples != null && examples.isDirectory) add(examples, "${SuperRunnerPaths.EXAMPLES}/")
             promise.resolve(list)
         } catch (e: Throwable) {
             Log.e(TAG, "listScripts failed", e)
@@ -95,6 +102,26 @@ class SuperRunnerFileModule(reactContext: ReactApplicationContext) : ReactContex
         } catch (e: Throwable) {
             Log.e(TAG, "appendLog failed: $name", e)
             promise.reject("E_LOG", e.message ?: e.toString(), e)
+        }
+    }
+
+    /**
+     * Writes (replaces) one bundled example: Scripts/Examples/<name> (`kind` "script") or
+     * Data/Examples/<name> (`kind` "data"), creating the folder; returns the bytes written
+     * (technical-design-examples-and-parsing.md §5.2). Nothing else can be reached through it.
+     */
+    @ReactMethod
+    fun writeExample(kind: String, name: String, text: String, promise: Promise) {
+        try {
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            if (bytes.size > SuperRunnerPaths.MAX_SCRIPT_BYTES) throw IllegalStateException("$name would be larger than 256 KB")
+            val file = paths.exampleFile(kind, name)
+            file.parentFile?.mkdirs()
+            FileOutputStream(file, false).use { it.write(bytes) }
+            promise.resolve(bytes.size.toDouble())
+        } catch (e: Throwable) {
+            Log.e(TAG, "writeExample failed: $kind/$name", e)
+            promise.reject("E_EXAMPLE", e.message ?: e.toString(), e)
         }
     }
 

@@ -156,11 +156,22 @@ export function parseLibraryHeader(h: ScriptHeader): {ok: true; header: LibraryH
   return {ok: true, header: {name: lib.value, version: version.value, requires: Number(m[1])}};
 }
 
-/** "frame-every-page.js" → "Frame every page" when the script has no @name. */
+/** "frame-every-page.js" (or "Examples/frame-every-page.js") → "Frame every page" when the script has no @name. */
 export function fallbackName(fileName: string): string {
-  const stem = fileName.replace(/\.js$/i, '').replace(/[-_]+/g, ' ').trim();
+  const stem = fileName.replace(/^.*\//, '').replace(/\.js$/i, '').replace(/[-_]+/g, ' ').trim();
   return stem ? stem.charAt(0).toUpperCase() + stem.slice(1) : fileName;
 }
 
 /** Script file names SuperRunner accepts; the native module checks the same pattern (§3.5). */
 export const SCRIPT_NAME = /^[A-Za-z0-9 ._-]{1,80}\.js$/;
+
+/**
+ * A script as the catalog names it: a script name in Scripts/, or "Examples/<script name>" for a bundled
+ * example in Scripts/Examples/ (technical-design-examples-and-parsing.md §5.2). No other folder.
+ */
+export const SCRIPT_FILE = /^(Examples\/)?(?!\.)[A-Za-z0-9 ._-]{1,80}\.js$/;
+
+/** Whether a catalog file name is a bundled example ("Examples/…"). */
+export function isExampleFile(file: string): boolean {
+  return file.startsWith('Examples/');
+}

@@ -2,7 +2,6 @@
  * std 0.2.0 text parsers (technical-design-examples-and-parsing.md §6, scenarios P1–P6): parseText,
  * parseLines, parseMapping, parseKeyValues. They don't touch `sn`, so std.js is loaded as a plain module.
  */
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const std = require('../../src/stdlib/std.js');
 
 export {}; // a module, so `std` doesn't clash with other test files' globals

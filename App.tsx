@@ -1,7 +1,8 @@
 /**
  * SuperRunner's shell: first start (permissions explained, §3.4.1), then the tab bar with Scripts,
  * Last run, Settings and help. Runs and their results live in runner/runController.ts, so they survive
- * closing and reopening the plugin view. Settings load once at start (they need FILE:READ).
+ * closing and reopening the plugin view. Settings load once at start (they need FILE:READ); then the
+ * bundled examples are written when due (runner/examples.ts).
  * A script with settings (`// @param`) opens its settings panel instead of the tabs (Run…).
  */
 import React, {useCallback, useEffect, useState} from 'react';
@@ -20,6 +21,7 @@ import SettingsScreen from './src/screens/SettingsScreen';
 import {FILE_READ_PERMISSION, FILE_WRITE_PERMISSION, hasPluginPermission} from './src/supernote/pluginPermissions';
 import {getRunState, isRunning, needsAttention, startRun, subscribeRun} from './src/runner/runController';
 import {loadSettings} from './src/runner/settingsStore';
+import {writeExamplesIfDue} from './src/runner/examples';
 import {loadPolicy} from './src/runner/policyStore';
 import {subscribePhase} from './src/supernote/writeLock';
 import {COLORS} from './src/ui/theme';
@@ -45,7 +47,10 @@ function App(): React.JSX.Element {
       const read = await hasPluginPermission(FILE_READ_PERMISSION);
       const write = await hasPluginPermission(FILE_WRITE_PERMISSION);
       if (alive) {setMode(read && write ? 'tabs' : 'firstStart');}
-      if (read) {await loadSettings();}
+      if (read) {
+        await loadSettings();
+        if (write) {await writeExamplesIfDue().catch(() => null);}
+      }
     })();
     const unsubRun = subscribeRun(() => setTick(t => t + 1));
     const unsubPhase = subscribePhase(() => setTick(t => t + 1));
@@ -87,7 +92,9 @@ function App(): React.JSX.Element {
         <FirstStartScreen
           onDone={() => {
             setMode('tabs');
-            loadSettings().catch(() => undefined);
+            loadSettings()
+              .then(() => writeExamplesIfDue())
+              .catch(() => undefined);
           }}
         />
       ) : mode === 'tabs' && filling ? (

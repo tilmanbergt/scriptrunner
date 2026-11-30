@@ -163,6 +163,7 @@ const MAX_PARAM_TEXT = 200;
 const PARAM_FILE_TYPES = ['txt', 'md', 'csv', 'json'];
 const MAX_PARAM_FILE_BYTES = 1024 * 1024;
 const DATA_FOLDER = 'EXPORT/SuperRunner/Data';
+const EXAMPLES_FOLDER = 'Examples';
 const LAST_PARAMS_MAX = 100;
 
 // ---- src/domain/rights.ts ----
@@ -520,10 +521,14 @@ function parseLibraryHeader(h) {
     return { ok: true, header: { name: lib.value, version: version.value, requires: Number(m[1]) } };
 }
 function fallbackName(fileName) {
-    const stem = fileName.replace(/\.js$/i, '').replace(/[-_]+/g, ' ').trim();
+    const stem = fileName.replace(/^.*\//, '').replace(/\.js$/i, '').replace(/[-_]+/g, ' ').trim();
     return stem ? stem.charAt(0).toUpperCase() + stem.slice(1) : fileName;
 }
 const SCRIPT_NAME = /^[A-Za-z0-9 ._-]{1,80}\.js$/;
+const SCRIPT_FILE = /^(Examples\/)?(?!\.)[A-Za-z0-9 ._-]{1,80}\.js$/;
+function isExampleFile(file) {
+    return file.startsWith('Examples/');
+}
 
 // ---- src/domain/policy.ts ----
 function defaultPolicy() {

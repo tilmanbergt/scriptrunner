@@ -1,38 +1,39 @@
-// @name Keyword index
-// @desc Lists every keyword in a folder with how often it occurs. Changes nothing.
-// @read folder:Note
+// @name    Keyword index
+// @desc    Lists every keyword in a folder with how often it occurs, and spellings that differ only in case or spaces. Writes keywords.csv. Changes nothing.
+// @read    param:folder
+// @use     std
+// @param   folder folder "Folder" default:current-folder
+// @param   deep   bool   "Include subfolders" default:true
+// @param   min    number "Only keywords used at least … times" default:1 min:1
 
-// ---- edit these lines ----
-const FOLDER = 'Note';
-const SHOW_VARIANTS = true;   // log keywords that differ only in case or spaces
-// --------------------------
+const std = sn.use('std');
+const { folder, deep, min } = sn.params;
 
-const notes = await sn.notes({ folder: FOLDER, recursive: true });
-const byKeyword = new Map();   // keyword -> {count, notes: Set, first: {note, page}}
-
+const all = [];   // {note, page, text}
+const notes = await sn.notes({ folder, recursive: deep });
 for (const note of notes) {
-  for (const kw of await note.keywords()) {
-    const entry = byKeyword.get(kw.text) || { count: 0, notes: new Set(), first: { note, page: kw.page } };
-    entry.count++;
-    entry.notes.add(note.path);
-    byKeyword.set(kw.text, entry);
-  }
+  for (const { page, text } of await note.keywords()) all.push({ note, page, text });
 }
 
-const sorted = [...byKeyword.entries()].sort((a, b) => b[1].count - a[1].count);
-for (const [text, e] of sorted) {
-  sn.report.add({ note: e.first.note, page: e.first.page, text: `${text} · ${e.count}× in ${e.notes.size} notes` });
+const byText = std.groupBy(all, k => k.text);
+const rows = [...byText].sort((a, b) => b[1].length - a[1].length);
+const csv = ['keyword,count,notes'];
+
+sn.section('Keywords');
+for (const [text, uses] of rows) {
+  const noteCount = new Set(uses.map(u => u.note.path)).size;
+  csv.push(`"${text.replace(/"/g, '""')}",${uses.length},${noteCount}`);
+  if (uses.length < min) continue;
+  sn.report.add({ note: uses[0].note, page: uses[0].page, text: `${text} · ${uses.length}× in ${noteCount} notes` });
 }
 
-if (SHOW_VARIANTS) {
-  const groups = new Map();
-  for (const [text] of sorted) {
-    const key = text.toLowerCase().replace(/\s+/g, '');
-    groups.set(key, [...(groups.get(key) || []), text]);
-  }
-  for (const variants of groups.values()) {
-    if (variants.length > 1) sn.log(`variants: ${variants.map(v => `"${v}"`).join(', ')}`);
-  }
+sn.section('Spelling variants');
+for (const variants of std.groupBy(byText.keys(), std.kw.norm).values()) {
+  if (variants.length < 2) continue;
+  const first = byText.get(variants[0])[0];
+  sn.report.add({ note: first.note, page: first.page, text: variants.map(v => `"${v}"`).join(', ') });
+  sn.count('variant groups');
 }
 
-sn.log(`${byKeyword.size} keywords in ${notes.length} notes`);
+sn.out.write('keywords.csv', csv.join('\n') + '\n');
+sn.log(`${byText.size} keywords in ${notes.length} notes.`);

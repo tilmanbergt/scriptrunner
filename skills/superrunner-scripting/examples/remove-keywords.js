@@ -1,24 +1,22 @@
-// @name Remove keywords
-// @desc Removes keywords that match a pattern from the open note. Asks for confirmation at Apply; Undo afterwards.
-// @read current
-// @delete keywords
-// For a whole folder: // @read folder:…, // @delete keywords in folder:…, and sn.notes() instead of sn.note().
+// @name    Remove keywords
+// @desc    Removes keywords from a note: the ones you list, and all starting with a prefix. You confirm the removals at Apply and can undo them.
+// @read    param:note
+// @delete  keywords in param:note
+// @use     std
+// @param   note   note "From note" default:current
+// @param   words  text "These keywords (a, b, …)" optional
+// @param   prefix text "And all starting with" optional
 
-// ---- edit these lines ----
-const PATTERNS = [
-  /^todo-/i,          // an old prefix
-  /^(test|tmp)$/i,
-];
-// --------------------------
+const std = sn.use('std');
+const { note, words, prefix } = sn.params;
+const listed = words ? words.split(',').map(std.text.clean).filter(Boolean) : [];
+if (!listed.length && !prefix) throw new Error('Give keywords to remove or a prefix.');
 
-const note = sn.note();
-let count = 0;
+const matches = text =>
+  listed.some(w => std.kw.same(w, text)) || (!!prefix && std.kw.norm(text).startsWith(std.kw.norm(prefix)));
 
-for (const kw of await note.keywords()) {
-  if (PATTERNS.some(p => p.test(kw.text))) {
-    sn.plan.removeKeyword(note, kw.page, kw.text);
-    count++;
-  }
+for (const { page, text } of await note.keywords()) {
+  if (!matches(text)) continue;
+  sn.plan.removeKeyword(note, page, text);
+  sn.count('keywords to remove');
 }
-
-sn.log(`${count} keywords to remove in ${note.name}`);

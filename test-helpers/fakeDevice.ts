@@ -81,6 +81,8 @@ export const device = {
   files: new Map<string, string>(),
   /** readTextFile calls. */
   textReads: 0,
+  /** writeExample with this name fails (a full disk). */
+  failExample: null as string | null,
 
   reset(): void {
     this.granted = {[READ]: 1, [WRITE]: 1};
@@ -105,6 +107,7 @@ export const device = {
     this.folders = [];
     this.files = new Map();
     this.textReads = 0;
+    this.failExample = null;
     this.outputs = new Map();
     this.listings = 0;
     this.keywordReads = 0;
@@ -333,6 +336,11 @@ export const fakeNoteAPI = {
 };
 
 const SCRIPT_NAME = /^[A-Za-z0-9 ._-]{1,80}\.js$/;
+/** Scripts/ and Scripts/Examples/ (SuperRunnerPaths.scriptFile). */
+const SCRIPT_FILE = /^(Examples\/)?(?!\.)[A-Za-z0-9 ._-]{1,80}\.js$/;
+const EXAMPLE_DATA_NAME = /^[A-Za-z0-9 _-][A-Za-z0-9 ._-]{0,79}\.(txt|md|csv|json)$/;
+/** Where Data/Examples files land in `device.files`. */
+export const DATA_EXAMPLES = '/storage/emulated/0/EXPORT/SuperRunner/Data/Examples';
 const LOG_NAME = /^\d{4}-\d{2}-\d{2}_\d{4}_[a-z0-9-]{1,60}\.log$/;
 
 export const fakeSuperRunnerFile = {
@@ -346,7 +354,7 @@ export const fakeSuperRunnerFile = {
   },
   readScript: async (name: string) => {
     if (needs(READ)) {throw new Error('no READ permission');}
-    if (!SCRIPT_NAME.test(name)) {throw new Error(`not a script file name SuperRunner accepts: ${name}`);}
+    if (!SCRIPT_FILE.test(name)) {throw new Error(`not a script file name SuperRunner accepts: ${name}`);}
     const src = device.scripts.get(name);
     if (src === undefined) {throw new Error(`no such script: ${name}`);}
     return src;
@@ -399,6 +407,16 @@ export const fakeSuperRunnerFile = {
     }
     device.outputs.set(`${folder}/${name}`, text);
     device.writes.push(`out:${folder}/${name}`);
+    return text.length;
+  },
+  /** SuperRunnerFileModule.writeExample: Scripts/Examples/<name> (key "Examples/<name>" in `scripts`) or Data/Examples/<name>. */
+  writeExample: async (kind: string, name: string, text: string) => {
+    if (needs(WRITE)) {throw new Error('no WRITE permission');}
+    const allowed = kind === 'script' ? SCRIPT_NAME.test(name) && !name.startsWith('.') : kind === 'data' ? EXAMPLE_DATA_NAME.test(name) : false;
+    if (!allowed) {throw new Error(`not an example SuperRunner writes: ${kind}/${name}`);}
+    if (device.failExample === name) {throw new Error('disk full');}
+    if (kind === 'script') {device.scripts.set(`Examples/${name}`, text);} else {device.files.set(`${DATA_EXAMPLES}/${name}`, text);}
+    device.writes.push(`example:${kind}/${name}`);
     return text.length;
   },
   writeUndo: async (name: string, text: string) => {

@@ -20,6 +20,7 @@ import {displayPath, fileName, SCRIPTS_FOLDER} from '../supernote/devicePaths';
 import {getCurrentFile, isNotePath} from '../supernote/hostContext';
 import {ensureFileReadPermission} from '../supernote/pluginPermissions';
 import {loadCatalog, ScriptEntry} from '../runner/scriptCatalog';
+import {subscribeExamples} from '../runner/examples';
 import {getPolicy, subscribePolicy} from '../runner/policyStore';
 import {hasRunBefore, subscribeSettings} from '../runner/settingsStore';
 import {useEinkRefreshOnLoad} from '../utils/screenRefresh';
@@ -78,6 +79,7 @@ export default function ScriptsScreen({onRun, onFill, lastRuns, running, onOpenS
   const [, setPolicyTick] = useState(0);
   useEffect(() => subscribePolicy(() => setPolicyTick(t => t + 1)), []);
   useEffect(() => subscribeSettings(() => setPolicyTick(t => t + 1)), []);
+  useEffect(() => subscribeExamples(() => setReloadKey(k => k + 1)), []);
 
   const load = useCallback(async () => {
     setLoading(true);

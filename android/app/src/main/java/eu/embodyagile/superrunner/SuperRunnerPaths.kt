@@ -15,11 +15,21 @@ class SuperRunnerPaths(root: File) {
     val logs: File = File(this.root, "Logs")
     val outputs: File = File(this.root, "Outputs")
     val undo: File = File(this.root, "Undo")
-    /** The person's input files for `file` parameters (design-script-parameters.md PA-R3); SuperRunner never writes into it. */
+    /**
+     * The person's input files for `file` parameters (design-script-parameters.md PA-R3). SuperRunner writes
+     * only into its Examples/ subfolder (exampleFile), never into the person's own files.
+     */
     val data: File = File(this.root, "Data")
 
     companion object {
         val SCRIPT_NAME = Regex("^[A-Za-z0-9 ._-]{1,80}\\.js$")
+        /**
+         * The one subfolder of Scripts/ and Data/ SuperRunner reads and writes: the bundled examples, always
+         * overwritten (technical-design-examples-and-parsing.md §5.2). Same name as src/domain/limits.ts.
+         */
+        const val EXAMPLES = "Examples"
+        /** Example data files: the names output files may have (same pattern as OUTPUT_NAME). */
+        val EXAMPLE_DATA_NAME = Regex("^[A-Za-z0-9 _-][A-Za-z0-9 ._-]{0,79}\\.(txt|md|csv|json)$")
         val LOG_NAME = Regex("^\\d{4}-\\d{2}-\\d{2}_\\d{4}_[a-z0-9-]{1,60}\\.log$")
         const val MAX_SCRIPT_BYTES = 256L * 1024
         const val MAX_LOG_BYTES = 1_000_000L
@@ -113,8 +123,23 @@ class SuperRunnerPaths(root: File) {
         }
     }
 
-    /** Scripts/<name>, or SecurityException. */
-    fun scriptFile(name: String): File = inside(scripts, name, SCRIPT_NAME, "script")
+    /** Scripts/<name> or Scripts/Examples/<name> (given as "Examples/<name>"), or SecurityException. */
+    fun scriptFile(name: String): File =
+        if (name.startsWith("$EXAMPLES/")) inside(examplesIn(scripts), name.removePrefix("$EXAMPLES/"), SCRIPT_NAME, "script")
+        else inside(scripts, name, SCRIPT_NAME, "script")
+
+    /** Scripts/Examples, or SecurityException when it resolves anywhere else (a symlink). It may not exist yet. */
+    fun scriptExamples(): File = examplesIn(scripts)
+
+    /**
+     * Where a bundled example goes: Scripts/Examples/<name> (`kind` "script", a script name) or
+     * Data/Examples/<name> (`kind` "data", EXAMPLE_DATA_NAME), or SecurityException.
+     */
+    fun exampleFile(kind: String, name: String): File = when (kind) {
+        "script" -> inside(examplesIn(scripts), name, SCRIPT_NAME, "example script")
+        "data" -> inside(examplesIn(data), name, EXAMPLE_DATA_NAME, "example data")
+        else -> throw SecurityException("not a kind of example: $kind")
+    }
 
     /** Logs/<name>, or SecurityException. */
     fun logFile(name: String): File = inside(logs, name, LOG_NAME, "log")
@@ -134,6 +159,16 @@ class SuperRunnerPaths(root: File) {
     fun settingsFile(): File {
         val canonical = File(root, "settings.json").canonicalFile
         if (canonical.parentFile != root) throw SecurityException("settings.json outside SuperRunner's folder")
+        return canonical
+    }
+
+    /** <parent>/Examples, canonical, directly in <parent>: a symlink pointing elsewhere is refused. */
+    private fun examplesIn(parent: File): File {
+        val canonicalParent = parent.canonicalFile
+        val canonical = File(canonicalParent, EXAMPLES).canonicalFile
+        if (canonical.parentFile != canonicalParent || canonical.name != EXAMPLES) {
+            throw SecurityException("$EXAMPLES folder outside ${parent.name}/")
+        }
         return canonical
     }
 

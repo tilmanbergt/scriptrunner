@@ -18,6 +18,17 @@
   runner policy. File settings give a handle with `await text()`; files in `EXPORT/SuperRunner/Data/`
   (created at start) are always readable through one. `std.parseCsv`, `std.parseJson`. The run log has
   a `params:` line. Text fields have Kept GTD's Select all · Copy · Cut · Paste strip.
+- **Examples on the device** (`docs/dev/history/technical-design-examples-and-parsing.md` §4–§5): SuperRunner
+  writes the bundled examples to `EXPORT/SuperRunner/Scripts/Examples/` and `Data/Examples/` on first start and
+  whenever the bundle changed, replacing files of the same name; nothing else is written. Scripts in
+  `Scripts/Examples/` are listed and run like any other (`Examples/<name>.js`); no other subfolder is read.
+  Native: `listScripts` and `readScript` take `Examples/`, new `writeExample` writes only into the two Examples
+  folders. `npm run gen-examples` builds `src/generated/examples.ts`; each example must pass `validate.js`.
+- **New example scripts** (`docs/dev/history/technical-design-examples-and-parsing.md` §3): 12 scripts, all
+  with settings and `std`: Find pages, Keyword index, Folder check, List text boxes, Date keyword on this
+  page, Add a keyword to many notes, Keywords from folder and file name, Rename a keyword, Standardize
+  keywords (a `.txt` spelling list, `examples/data/keyword-map.txt`), Copy keywords, Remove keywords, Mark
+  pages. They replace the 0.1 examples; scripts only used for tests moved to `docs/dev/test-scripts/`.
 - **`std` 0.2.0 text parsers** (`docs/dev/history/technical-design-examples-and-parsing.md` §6):
   `std.parseText`, `std.parseLines` (one entry per line), `std.parseMapping` (`a, b => X`) and
   `std.parseKeyValues` (`key: value`) read plain `.txt` files that can be edited on the Supernote; blank and

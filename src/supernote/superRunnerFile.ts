@@ -1,6 +1,7 @@
 /**
  * The root-locked native file module (docs/dev/history/technical-design-mvp.md §3.5, layer L3).
- * It takes file names, not paths, and only touches files below EXPORT/SuperRunner. Every call checks
+ * It takes file names, not paths, and only touches files below EXPORT/SuperRunner. Scripts are named
+ * "<name>.js" (Scripts/) or "Examples/<name>.js" (Scripts/Examples/, the bundled examples). Every call checks
  * the host grant first (layer L1): the host enforces FILE:READ/WRITE on native file access too (S0 §10).
  */
 import {NativeModules} from 'react-native';
@@ -51,7 +52,11 @@ interface SuperRunnerFileNative {
   writeUndo(name: string, text: string): Promise<boolean>;
   readPolicy(pluginId: string): Promise<string | null>;
   writePolicy(pluginId: string, text: string): Promise<boolean>;
+  writeExample(kind: ExampleKind, name: string, text: string): Promise<number>;
 }
+
+/** Where a bundled example goes: Scripts/Examples ("script") or Data/Examples ("data"). */
+export type ExampleKind = 'script' | 'data';
 
 function native(): SuperRunnerFileNative {
   const m = (NativeModules as {SuperRunnerFile?: SuperRunnerFileNative}).SuperRunnerFile;
@@ -167,6 +172,16 @@ export async function listNoteFiles(relative: string, recursive: boolean): Promi
 export async function writeUndoFile(name: string, text: string): Promise<void> {
   if (!(await hasPluginPermission(FILE_WRITE_PERMISSION))) {throw new PermissionMissing('write');}
   await call('writeUndo', () => native().writeUndo(name, text));
+}
+
+/**
+ * Writes (replaces) one bundled example: Scripts/Examples/<name> or Data/Examples/<name>; the native side
+ * refuses every other place (technical-design-examples-and-parsing.md §5.2). Uses the FILE:WRITE grant,
+ * never asks: PermissionMissing('write') when not granted. Returns the bytes written.
+ */
+export async function writeExampleFile(kind: ExampleKind, name: string, text: string): Promise<number> {
+  if (!(await hasPluginPermission(FILE_WRITE_PERMISSION))) {throw new PermissionMissing('write');}
+  return call('writeExample', () => native().writeExample(kind, name, text));
 }
 
 /**

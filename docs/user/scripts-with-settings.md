@@ -41,9 +41,9 @@ const { folder, keyword, limit } = sn.params;
 ```
 
 Types: `text`, `number`, `bool`, `folder`, `note`, `file`. `param:folder` in `// @read` (or `@change … in`)
-makes the folder you pick the folder the script may read. The examples `find-keyword-pages-params.js`,
-`copy-keywords-params.js` and `standardize-keywords-params.js` show each type; the AI skill has the full
-grammar (see [Writing scripts](writing-scripts.md)).
+makes the folder you pick the folder the script may read. The examples `find-pages.js`
+(folder, text, number, switch), `copy-keywords.js` (note) and `standardize-keywords.js` (file) show each
+type; the AI skill has the full grammar (see [Writing scripts](writing-scripts.md)).
 
 ## Your own data files
 
@@ -51,3 +51,13 @@ Lists a script uses - a table of keyword spellings, words to look for - live in
 `EXPORT/SuperRunner/Data/`. Copy .csv, .json, .txt or .md files there (by USB or sync). Scripts can always
 read the files there that you pick; files anywhere else need a folder allowed in Settings. Scripts never
 write into this folder.
+
+Plain `.txt` files can be edited on the Supernote. Scripts read them with the `std` library, in three
+forms; blank lines and lines starting with `#` are ignored:
+
+- a list, one entry per line: `std.parseLines`
+- spellings, `gtd, getting things done => GTD`: `std.parseMapping` (see `keyword-map.txt` and the example
+  *Standardize keywords*)
+- settings, `folder: Note/Work`: `std.parseKeyValues`
+
+A mistake in such a file stops the script with the file name and the line.

@@ -1,0 +1,6 @@
+# Keyword spellings: variants => the right spelling, one line each.
+# Case and spaces don't matter on the left. Lines starting with # are ignored.
+
+gtd, getting things done => GTD
+besprechung, mtg => Meeting
+projekt x, projektx, proj-x => Projekt-X

@@ -80,17 +80,15 @@ what one particular device does.
 
 In `examples/`, each a working script:
 
-- [copy-keywords-params.js](../examples/copy-keywords-params.js) - Adds the keywords of a note you pick to the open note, on the page you choose. Keywords that page already has are skipped.
-- [count-text-boxes.js](../examples/count-text-boxes.js) - Counts the text boxes in this note. Reads only.
-- [find-keyword-pages-params.js](../examples/find-keyword-pages-params.js) - Lists the pages in a folder that carry a keyword (case and spacing don't matter). Tap a result to go to the page. Changes nothing.
-- [find-pages-std.js](../examples/find-pages-std.js) - Finds pages by keyword and date keyword, using the std library. Changes nothing.
-- [find-pages.js](../examples/find-pages.js) - Finds pages by keyword, date keyword, five-star and file date. Changes nothing.
-- [frame-every-page.js](../examples/frame-every-page.js) - Proposes a small rectangle in the top left corner of every page.
-- [keyword-index.js](../examples/keyword-index.js) - Lists every keyword in a folder with how often it occurs. Changes nothing.
-- [keywords-from-path.js](../examples/keywords-from-path.js) - Adds the folder name and a date found in the file name as keywords on page 1.
-- [list-text-boxes.js](../examples/list-text-boxes.js) - Lists every text box with its page, in Results and as text-boxes.csv. Changes nothing.
-- [read-everything.js](../examples/read-everything.js) - Declares that it reads all notes; refused unless Settings allow that. Changes nothing.
-- [remove-keywords.js](../examples/remove-keywords.js) - Removes keywords that match a pattern from the open note. Asks for confirmation at Apply; Undo afterwards.
-- [standardize-keywords-params.js](../examples/standardize-keywords-params.js) - Renames keyword variants to one spelling, using a mapping table you pick: one "old,new" pair per line, in a .csv file in EXPORT/SuperRunner/Data. Report only, unless Rename is on.
-- [standardize-keywords-std.js](../examples/standardize-keywords-std.js) - Renames keyword variants to one spelling, using the std library. You review every change.
-- [standardize-keywords.js](../examples/standardize-keywords.js) - Renames keyword variants to one spelling (e.g. "gtd", "Gtd " -> "GTD"). You review every change.
+- [add-keyword.js](../examples/add-keyword.js) - Adds one keyword to a page (or every page) of the notes in a folder. Pages that already have it are skipped.
+- [copy-keywords.js](../examples/copy-keywords.js) - Adds the keywords of a note you pick to the open note, on the page you choose. Keywords that page already has are skipped.
+- [date-keyword.js](../examples/date-keyword.js) - Adds today's date (or one you type) as a keyword to the page you are on, e.g. 2026-11-30. The smallest script that changes something.
+- [find-pages.js](../examples/find-pages.js) - Finds pages by keywords, date keyword and five-star in a folder. Tap a result to go to the page. Changes nothing.
+- [folder-check.js](../examples/folder-check.js) - Looks through a folder for notes without keywords, pages without keywords and notes not changed for a long time. Changes nothing.
+- [keyword-index.js](../examples/keyword-index.js) - Lists every keyword in a folder with how often it occurs, and spellings that differ only in case or spaces. Writes keywords.csv. Changes nothing.
+- [keywords-from-path.js](../examples/keywords-from-path.js) - Adds the note's folder name and a date found in its file name as keywords, e.g. "Kunde A/2026-11-12 Kickoff" → "Kunde A", "2026-11-12".
+- [list-text-boxes.js](../examples/list-text-boxes.js) - Lists the text boxes of a note with their page, in Results and as text-boxes.csv / .md. Changes nothing.
+- [mark-pages.js](../examples/mark-pages.js) - Draws a small square in a corner of the pages of the open note that carry a keyword or a five-star (or of every page). Shows how a script draws.
+- [remove-keywords.js](../examples/remove-keywords.js) - Removes keywords from a note: the ones you list, and all starting with a prefix. You confirm the removals at Apply and can undo them.
+- [rename-keyword.js](../examples/rename-keyword.js) - Renames a keyword in a folder, in every spelling (case and spaces don't matter). Where the new name is already on the page, the old one is removed.
+- [standardize-keywords.js](../examples/standardize-keywords.js) - Brings keyword variants to one spelling, using a .txt list from EXPORT/SuperRunner/Data with lines like "gtd, getting things done => GTD". Report only, unless Change is on.

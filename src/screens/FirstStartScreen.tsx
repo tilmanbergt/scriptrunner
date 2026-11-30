@@ -46,7 +46,8 @@ export default function FirstStartScreen({onDone}: Props): React.JSX.Element {
     <View style={styles.root}>
       <Text style={styles.title}>SuperRunner</Text>
       <Text style={styles.body}>
-        SuperRunner reads the scripts in EXPORT/SuperRunner/Scripts and the note you run a script on.
+        SuperRunner reads the scripts in EXPORT/SuperRunner/Scripts and the note you run a script on. It puts its
+        example scripts into EXPORT/SuperRunner/Scripts/Examples, and replaces them when it is updated.
       </Text>
       <Text style={styles.body}>
         While a script runs, it writes only its log, to EXPORT/SuperRunner/Logs. It changes a note only when you tap

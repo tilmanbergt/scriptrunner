@@ -16,7 +16,7 @@ import {Change, Fingerprint, fingerprintChange, isRemoval, NoteFingerprint, Plan
 import {describeExcess, Excess, fitsPolicy, policyLogLine} from '../domain/policy';
 import {rightsLogLine, storageRelative} from '../domain/rights';
 import {changeProblem, resolveScope, ResolvedScope} from '../domain/scope';
-import {parseRights, parseScriptHeader, SCRIPT_NAME} from '../domain/scriptHeader';
+import {parseRights, parseScriptHeader, SCRIPT_FILE} from '../domain/scriptHeader';
 import {declaredLogLine, ParamDef, paramsLogLine, parseParams, ParamValues, resolveRights, validateValues} from '../domain/params';
 import {sha256Hex} from '../domain/sha256';
 import {fileName, INTERNAL_STORAGE} from '../supernote/devicePaths';
@@ -140,7 +140,7 @@ export async function gateRun(scriptName: string, input?: RunInput): Promise<Run
     if (!(await ensureFileReadPermission())) {return {ok: false, reason: 'read', message: READ_REFUSED};}
     const stat = await statNote(note);
     if (!stat.exists) {return {ok: false, reason: 'note-missing', message: `${fileName(note)} can't be found.`};}
-    if (!SCRIPT_NAME.test(scriptName)) {return {ok: false, reason: 'script-name', message: `${scriptName} isn't a script name SuperRunner runs.`};}
+    if (!SCRIPT_FILE.test(scriptName)) {return {ok: false, reason: 'script-name', message: `${scriptName} isn't a script name SuperRunner runs.`};}
     let source: string;
     try {
       source = await readScript(scriptName);

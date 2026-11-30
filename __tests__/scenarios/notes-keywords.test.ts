@@ -14,6 +14,8 @@ import {Policy, serializePolicy} from '../../src/domain/policy';
 import {resetWriteLockForTests, beginApply, assertNoteWrite, endApply, setPhase} from '../../src/supernote/writeLock';
 import {loadCatalog} from '../../src/runner/scriptCatalog';
 import {parseRights, parseScriptHeader} from '../../src/domain/scriptHeader';
+import {defaultValues, parseParams} from '../../src/domain/params';
+import {ParamValues} from '../../src/domain/params';
 import {prepareLibraries} from '../../src/runner/libraries';
 import {RunInput} from '../../src/runner/gates';
 
@@ -385,38 +387,55 @@ describe('time limit setting', () => {
 
 // ------------------------------------------------------------------ the example scripts
 
-describe('examples/scripts run on the fake device', () => {
+describe('examples/scripts run on the fake device with their default settings (examples design E9)', () => {
   const fs = require('fs') as typeof import('fs');
   const path = require('path') as typeof import('path');
   const dir = path.join(__dirname, '../../examples/scripts');
   const KICKOFF = `${ROOT}/Note/Work/Kunde A/2026-11-12 Kickoff.note`;
+  const SPELLINGS = `${ROOT}/EXPORT/SuperRunner/Data/Examples/keyword-map.txt`;
+  const read = (file: string) => fs.readFileSync(path.join(dir, file), 'utf8');
 
   beforeEach(() => {
     device.addNote(KICKOFF, {pages: 2, keywords: [[0, 'Projekt-X'], [0, '2026-11-12'], [1, 'proj-x'], [1, 'todo-old']], stars: [0]});
+    device.files.set(SPELLINGS, fs.readFileSync(path.join(__dirname, '../../examples/data/keyword-map.txt'), 'utf8'));
   });
 
-  /** `input`: the settings of a script with `// @param` lines; `files`: data files it reads. */
-  const expectations: Record<string, {status: string; changes?: number; input?: RunInput; files?: Record<string, string>}> = {
-    'count-text-boxes.js': {status: 'done'},
-    'endless-loop.js': {status: 'failed'},
-    'frame-every-page.js': {status: 'done', changes: 3},
-    'list-text-boxes.js': {status: 'done'},
-    'read-everything.js': {status: 'done'},
-    'keyword-index.js': {status: 'done'},
-    'find-pages.js': {status: 'done'},
-    'find-pages-std.js': {status: 'done'},
-    'standardize-keywords.js': {status: 'done', changes: 5},
-    'standardize-keywords-std.js': {status: 'done'},
-    'keywords-from-path.js': {status: 'done'},
-    'remove-keywords.js': {status: 'done', changes: 0},
-    'find-keyword-pages-params.js': {status: 'done', input: {values: {keyword: 'PROJ-X ', folder: 'Note/Work', limit: 50}}},
-    'copy-keywords-params.js': {status: 'done', changes: 4, input: {values: {source: 'Note/Work/Kunde A/2026-11-12 Kickoff.note', page: 1, only: ''}}},
-    'standardize-keywords-params.js': {
-      status: 'done',
-      changes: 2,
-      input: {values: {source: 'Note/Work', deep: true, mapping: 'EXPORT/SuperRunner/Data/map.csv', rename: true, prefix: ''}},
-      files: {[`${ROOT}/EXPORT/SuperRunner/Data/map.csv`]: 'proj-x,Projekt-X\ntodo-old,todo\n'},
-    },
+  /** The settings form's defaults for the open note (Meeting.note), with `values` on top. */
+  function input(source: string, values: ParamValues = {}): RunInput | undefined {
+    const parsed = parseParams(parseScriptHeader(source));
+    if (!parsed.ok) {throw new Error(parsed.error);}
+    if (!parsed.defs.length) {return undefined;}
+    return {values: {...defaultValues(parsed.defs, 'Note/Work/Meeting.note'), ...values}};
+  }
+
+  async function runExample(file: string, values?: ParamValues): Promise<void> {
+    const source = read(file);
+    device.scripts.set(file, source);
+    const given = input(source, values);
+    await startRun(file, given ? {input: given} : {});
+  }
+
+  const changes = () => (getRunState()!.plan?.changes ?? []).map(c => {
+    if (c.kind === 'addKeyword' || c.kind === 'removeKeyword') {return `${c.kind} ${c.note.split('/').pop()} p. ${c.page + 1} ${c.text}`;}
+    if (c.kind === 'renameKeyword') {return `${c.note.split('/').pop()} p. ${c.page + 1} ${c.from} → ${c.to}`;}
+    return c.kind;
+  });
+  const rows = () => (getRunState()!.results?.rows ?? []).map(r => ('page' in r ? r.text : `# ${'title' in r ? r.title : ''}`));
+
+  /** `values`: only the settings that have no default (or that the test wants different). */
+  const expectations: Record<string, {changes: number; values?: ParamValues}> = {
+    'add-keyword.js': {changes: 2, values: {keyword: 'Review'}},
+    'copy-keywords.js': {changes: 1, values: {source: 'Note/Work/Plan.note', page: 3}},
+    'date-keyword.js': {changes: 1},
+    'find-pages.js': {changes: 0, values: {all: 'gtd'}},
+    'folder-check.js': {changes: 0},
+    'keyword-index.js': {changes: 0},
+    'keywords-from-path.js': {changes: 2},
+    'list-text-boxes.js': {changes: 0},
+    'mark-pages.js': {changes: 3},
+    'remove-keywords.js': {changes: 2, values: {words: 'gtd'}},
+    'rename-keyword.js': {changes: 3, values: {from: 'gtd', to: 'GTD'}},
+    'standardize-keywords.js': {changes: 0},
   };
 
   test('every example has an expectation', () => {
@@ -425,30 +444,59 @@ describe('examples/scripts run on the fake device', () => {
 
   for (const [file, want] of Object.entries(expectations)) {
     test(file, async () => {
-      device.scripts.set(file, fs.readFileSync(path.join(dir, file), 'utf8'));
-      for (const [p, text] of Object.entries(want.files ?? {})) {device.files.set(p, text);}
-      await startRun(file, file === 'endless-loop.js' ? {budgetMs: 200} : want.input ? {input: want.input} : {});
+      await runExample(file, want.values);
       const s = getRunState()!;
-      expect([s.status, s.message]).toEqual([want.status, want.status === 'done' ? null : expect.anything()]);
-      if (want.changes !== undefined) {expect(s.plan?.changes.length ?? 0).toBe(want.changes);}
+      expect([s.status, s.message]).toEqual(['done', null]);
+      expect(changes()).toHaveLength(want.changes);
     }, 15000);
   }
 
-  test('find-pages and find-pages-std find the same pages', async () => {
-    const rows = async (file: string) => {
-      device.scripts.set(file, fs.readFileSync(path.join(dir, file), 'utf8'));
-      await startRun(file);
-      return getRunState()!.results!.rows.map(r => ('page' in r ? `${r.notePath}#${r.page}` : ''));
-    };
-    const plain = await rows('find-pages.js');
-    expect(plain.length).toBe(1);
-    expect(await rows('find-pages-std.js')).toEqual(plain);
+  test('find-pages: keyword, date range and five-star filters; no filter is an error naming what to give', async () => {
+    await runExample('find-pages.js', {all: 'projekt'});
+    expect(rows()).toEqual(['2026-11-12 Kickoff.note · p. 1 · Projekt-X · 2026-11-12']);
+    await runExample('find-pages.js', {from: '2026-11-01', to: '2026-11-30'});
+    expect(rows().sort()).toEqual(['2026-11-12 Kickoff.note · p. 1 · Projekt-X · 2026-11-12', 'Meeting.note · p. 3 · 2026-11-12 review']);
+    await runExample('find-pages.js', {starred: true});
+    expect(rows().sort()).toEqual(['2026-11-12 Kickoff.note · p. 1 · Projekt-X · 2026-11-12', 'Plan.note · p. 2 · Gtd']);
+    await runExample('find-pages.js', {from: '30.11.2026'});
+    expect(getRunState()!.message).toMatch(/"30.11.2026" isn't a date like 2026-11-30/);
+    await runExample('find-pages.js');
+    expect(getRunState()!.message).toMatch(/Give at least one filter/);
   });
 
-  test('keywords-from-path proposes the folder name and adds nothing twice', async () => {
-    device.scripts.set('k.js', fs.readFileSync(path.join(dir, 'keywords-from-path.js'), 'utf8'));
-    await startRun('k.js');
-    const texts = getRunState()!.plan!.changes.map(c => ('text' in c ? `${c.note.split('/').pop()}:${c.text}` : ''));
-    expect(texts.sort()).toEqual(['2026-11-12 Kickoff.note:Kunde A', 'Review.note:2026']);
+  test('keywords-from-path proposes the folder name and the file date, and adds nothing twice', async () => {
+    await runExample('keywords-from-path.js');
+    // Meeting.note and Plan.note sit directly in the picked folder and have no date in their names.
+    expect(changes().sort()).toEqual(['addKeyword 2026-11-12 Kickoff.note p. 1 Kunde A', 'addKeyword Review.note p. 1 2026']);
+    await applyCurrentPlan();
+    await runExample('keywords-from-path.js');
+    expect(changes()).toEqual([]);
+  });
+
+  test('rename-keyword renames every spelling and removes a variant where the new name is already on the page', async () => {
+    await runExample('rename-keyword.js', {from: 'gtd', to: 'GTD', deep: true});
+    expect(changes().sort()).toEqual(['Meeting.note p. 1 gtd → GTD', 'Meeting.note p. 2 GTD  → GTD', 'Plan.note p. 2 Gtd → GTD'].sort());
+  });
+
+  test('standardize-keywords reads the example spelling list: report only, then Change', async () => {
+    await runExample('standardize-keywords.js', {source: 'Note'});
+    expect(lines()).toContain('log 3 spellings from keyword-map.txt');
+    expect(rows()).toEqual(expect.arrayContaining(['gtd → GTD', 'Gtd → GTD', 'proj-x → Projekt-X']));
+    expect(changes()).toEqual([]);
+    await runExample('standardize-keywords.js', {source: 'Note', change: true});
+    expect(changes()).toEqual(expect.arrayContaining(['Meeting.note p. 1 gtd → GTD', '2026-11-12 Kickoff.note p. 2 proj-x → Projekt-X']));
+  });
+
+  test('standardize-keywords: a bad line in the list stops the run with the file and line', async () => {
+    device.files.set(SPELLINGS, 'gtd => GTD\ngtd => Getting\n');
+    await runExample('standardize-keywords.js');
+    expect(getRunState()!.message).toMatch(/parseMapping: keyword-map\.txt, line 2: "gtd" already maps to "GTD"/);
+  });
+
+  test('remove-keywords: a list and a prefix; giving neither is an error', async () => {
+    await runExample('remove-keywords.js', {note: 'Note/Work/Kunde A/2026-11-12 Kickoff.note', words: 'projekt-x', prefix: 'todo-'});
+    expect(changes().sort()).toEqual(['removeKeyword 2026-11-12 Kickoff.note p. 1 Projekt-X', 'removeKeyword 2026-11-12 Kickoff.note p. 2 todo-old']);
+    await runExample('remove-keywords.js');
+    expect(getRunState()!.message).toMatch(/Give keywords to remove or a prefix/);
   });
 });

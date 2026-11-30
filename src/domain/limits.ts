@@ -53,5 +53,11 @@ export const MAX_PARAM_FILE_BYTES = 1024 * 1024;
 /** SuperRunner's input folder: files here are always readable through a `file` parameter. */
 export const DATA_FOLDER = 'EXPORT/SuperRunner/Data';
 
+/**
+ * The subfolder of Scripts/ and Data/ that holds the bundled examples, always overwritten by SuperRunner
+ * (technical-design-examples-and-parsing.md §5). Same name as SuperRunnerPaths.EXAMPLES.
+ */
+export const EXAMPLES_FOLDER = 'Examples';
+
 /** Scripts whose last parameter values settings.json keeps (oldest dropped first). */
 export const LAST_PARAMS_MAX = 100;

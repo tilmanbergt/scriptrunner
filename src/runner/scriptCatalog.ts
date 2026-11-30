@@ -5,7 +5,7 @@
  */
 import {ParamDef, parseParams} from '../domain/params';
 import {Rights} from '../domain/rights';
-import {fallbackName, parseRights, parseScriptHeader, parseUses} from '../domain/scriptHeader';
+import {fallbackName, isExampleFile, parseRights, parseScriptHeader, parseUses} from '../domain/scriptHeader';
 import {ensureFolders, listScripts, PermissionMissing, readScript} from '../supernote/superRunnerFile';
 import {sha256Hex} from '../domain/sha256';
 import {errorMessage} from '../utils/errorMessage';
@@ -15,7 +15,10 @@ import {transformScript} from './scriptTransform';
 import {HermesWarning, scriptWarnings} from './hermesWarnings';
 
 export interface ScriptEntry {
+  /** "find-pages.js", or "Examples/find-pages.js" for a bundled example. */
   file: string;
+  /** A bundled example in Scripts/Examples, replaced when SuperRunner writes the examples again. */
+  example: boolean;
   name: string;
   desc: string | null;
   size: number;
@@ -74,6 +77,7 @@ export async function loadCatalog(): Promise<CatalogResult> {
       }
       scripts.push({
         file: f.name,
+        example: isExampleFile(f.name),
         name: header?.name ?? fallbackName(f.name),
         desc: header?.desc ?? null,
         size: f.size,

@@ -114,6 +114,18 @@ export function lastParamsOf(extra: Record<string, unknown>): Record<string, Las
   return out;
 }
 
+/**
+ * Which bundled examples were last written to Scripts/Examples and Data/Examples
+ * (technical-design-examples-and-parsing.md §5.1): "<plugin version> <first 12 hex digits of the bundle's
+ * sha256>", kept in settings.json under `examplesWrittenFor`. A different stamp means: write them again.
+ */
+export const EXAMPLES_WRITTEN_KEY = 'examplesWrittenFor';
+
+export function examplesWrittenOf(extra: Record<string, unknown>): string | null {
+  const raw = extra[EXAMPLES_WRITTEN_KEY];
+  return typeof raw === 'string' ? raw : null;
+}
+
 /** `all` with `file`'s values at `at`; only the newest `max` scripts are kept. */
 export function withLastParams(all: Record<string, LastParams>, file: string, values: LastParams['values'], at: number, max: number): Record<string, LastParams> {
   const entries = [...Object.entries(all).filter(([f]) => f !== file), [file, {at, values}] as [string, LastParams]];

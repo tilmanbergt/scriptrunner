@@ -5,6 +5,8 @@
 import {LAST_PARAMS_MAX} from '../domain/limits';
 import {
   DEFAULT_SETTINGS,
+  EXAMPLES_WRITTEN_KEY,
+  examplesWrittenOf,
   LAST_PARAMS_KEY,
   LastParams,
   lastParamsOf,
@@ -100,6 +102,22 @@ export async function markRun(file: string, sha256: string, params?: LastParams[
     await writeSettingsFile(serializeSettings(settings, extra));
   } catch (e) {
     logError('markRun: settings.json not written', errorMessage(e));
+  }
+}
+
+/** The stamp of the examples last written (runner/examples.ts), or null. */
+export function examplesWrittenFor(): string | null {
+  return examplesWrittenOf(extra);
+}
+
+/** Remembers that the examples with `stamp` were written. Resolves false when settings.json wasn't written. */
+export async function markExamplesWritten(stamp: string): Promise<boolean> {
+  extra = {...extra, [EXAMPLES_WRITTEN_KEY]: stamp};
+  try {
+    return await writeSettingsFile(serializeSettings(settings, extra));
+  } catch (e) {
+    logError('markExamplesWritten: settings.json not written', errorMessage(e));
+    return false;
   }
 }
 

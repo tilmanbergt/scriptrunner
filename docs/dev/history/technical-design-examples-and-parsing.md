@@ -1,6 +1,7 @@
 # Technical design: bundled example scripts and `std` 0.2 text parsers
 
-Status: v2 (2026-11-30). Open points decided (§14). Step 1 (std 0.2.0) done; steps 2–6 not implemented.
+Status: v4 (2026-11-30). Open points decided (§14). Steps 1–4 done (std 0.2.0, examples in the repo, native
+Examples support, bundle and writing); steps 5 (screens, Settings button, docs) and 6 (device test) open.
 Scope set by Tilman on 2026-11-30.
 
 Builds on:
@@ -96,9 +97,11 @@ export const EXAMPLES = {
 ```
 
 - `npm run gen-examples`; `--check` in `npm run check` fails when the file is stale.
-- The generator refuses a script that fails the skill's validation (header, rights, params, isolation,
-  syntax) or has a Hermes scoping warning (`runner/hermesWarnings.ts`; CLAUDE.md: examples and `std` stay
-  warning-free, also checked by `__tests__/runner/hermes-warnings.test.ts`), so a broken example can't ship. Proposed: reuse the parser and isolation modules the way `gen-skill.mjs` builds `validate.js` (`scripts/lib/tsModule.mjs`).
+- The generator refuses a script that fails the skill's `validate.js` (header, rights, settings, isolation,
+  syntax, unknown `sn` calls); `npm run check` runs `gen-skill --check` first, so `validate.js` is current. As
+  built: the real transform and the Hermes warnings are not run by the generator; tests F1
+  (`isolation.test.ts`) and H-R4 (`hermes-warnings.test.ts`) run them on every example, so `npm run check`
+  still refuses a broken example. It also checks names and the 256 KB limit.
 - Names must match the native name rule (§5.2); the generator checks that too.
 - Size today: about 16 KB of source.
 
@@ -109,8 +112,10 @@ export const EXAMPLES = {
 `src/runner/examples.ts` (new): `writeExamples(reason)` and `examplesDue(settings, pluginVersion)`.
 
 - **First start**: after `FirstStartScreen` gets FILE:WRITE and `ensureFolders()` succeeds.
-- **New plugin version**: on start, if `settings.examplesWrittenFor !== <plugin version>` (from
-  `PluginConfig.json`) and FILE:WRITE is granted (never asked for here). On success the version is stored.
+- **New bundle**: on start, if `settings.examplesWrittenFor` differs from the bundle's stamp
+  `"<plugin version> <first 12 hex digits of the bundle's sha256>"` and FILE:WRITE is granted (never asked for
+  here). On success the stamp is stored. As built: the stamp includes the bundle's hash, not only the version,
+  so a development build with changed examples writes them too, without a version bump.
 - **Settings → Write examples again**: always, then a status line "12 example scripts and 1 data file written".
 - If FILE:WRITE is missing, nothing happens and nothing is stored; the next start tries again.
 - A deleted Examples folder comes back only at the next version or from the button, not on every start.
@@ -238,14 +243,38 @@ Doc comments follow the `name(args): text` form, so `gen-std` puts them into Hel
   (`scriptWarnings`, the code on main of 2026-11-30 12:56).
 - Step 1: `gen-std` gives 19 documented functions and `--check` passes; `__tests__/stdlib/parsers.test.ts`
   (P1–P6, 20 tests) passes under Jest.
+- Step 2: `__tests__/scenarios/notes-keywords.test.ts` runs every example with its header's defaults (E9,
+  values only where a setting has none) and checks find-pages, keywords-from-path, rename-keyword,
+  standardize-keywords (list, Change, a bad line) and remove-keywords in detail; `params.test.ts` uses an
+  inline script for `parseCsv` and `copy-keywords.js` for the note setting. Scripts only for tests live in
+  `docs/dev/test-scripts/` (linted like examples, never bundled). `device-test-0.2.md` uses the new examples.
+
+## 11a. As built: steps 3 and 4 (2026-11-30)
+
+- **Native** (`SuperRunnerPaths.kt`): `EXAMPLES = "Examples"`; `scriptFile` takes `Examples/<name>`;
+  `exampleFile(kind, name)` for `script` / `data`; `examplesIn` refuses an `Examples` symlink that resolves out
+  of its parent. `SuperRunnerFileModule.kt`: `listScripts` adds `Scripts/Examples` as `Examples/<name>`;
+  `writeExample(kind, name, text)` (256 KB). `SuperRunnerExamplesTest.kt` (E7): compiled and run with Kotlin
+  2.1 and a JUnit stand-in, 5/5 incl. the symlink case; the module type-checked against bridge stubs. Not
+  built with Gradle yet.
+- **TS**: `SCRIPT_FILE` and `isExampleFile` (`scriptHeader.ts`), the run gate uses `SCRIPT_FILE`;
+  `writeExampleFile` (`superRunnerFile.ts`); `ScriptEntry.example`; `EXAMPLES_FOLDER` (`limits.ts`);
+  `examplesWrittenFor` in settings.json (`settings.ts`, `settingsStore.ts`); `runner/examples.ts`
+  (`writeExamples`, `writeExamplesIfDue`, `subscribeExamples`; one write at a time; left-over examples
+  logged, decision 1). `App.tsx` writes after the settings load (start and first start); `ScriptsScreen`
+  reloads when examples were written. The first-start text says SuperRunner puts examples into
+  `Scripts/Examples`.
+- **Logs and outputs** of an example: `examples-<name>` (`scriptSlug`), apart from a copy's `<name>`.
+- **Tests**: `__tests__/runner/examples.test.ts` (E1–E7, left-overs, two calls at once, 13 tests). E8: the
+  generator refuses an example `validate.js` rejects (checked by hand) and `--check` fails when stale.
 
 ## 12. Steps
 
 1. **std 0.2.0**: `std.js` from the project draft, `npm run gen-std`, parser tests (P1–P7). Commit.
-2. **Examples in the repo**: replace `examples/scripts/` with the 12, add `examples/data/keyword-map.txt`,
+2. **Examples in the repo** (done): replace `examples/scripts/` with the 12, add `examples/data/keyword-map.txt`,
    move the two test scripts, drop `SKIP_EXAMPLES`, `npm run gen-skill`. Commit.
-3. **Native**: `listScripts`, `readScript` with `Examples/`, `writeExample`; Kotlin tests (E7). Commit.
-4. **Bundle + writing**: `gen-examples.mjs`, `src/generated/examples.ts`, `runner/examples.ts`, settings
+3. **Native** (done): `listScripts`, `readScript` with `Examples/`, `writeExample`; Kotlin tests (E7). Commit.
+4. **Bundle + writing** (done): `gen-examples.mjs`, `src/generated/examples.ts`, `runner/examples.ts`, settings
    field, first-start and version hooks (E1–E6, E8, E9). Commit.
 5. **Screens + docs**: Scripts sections and hint, Settings button, user docs, skill hand-written parts. Commit.
 6. **Device test**: first install, update over an edited example, run each example once.
