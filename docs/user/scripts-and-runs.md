@@ -13,6 +13,9 @@ its code.
   SuperRunner's checks" means the script uses something scripts may not use: see
   [Scripts from others](scripts-from-others.md).
 - "new" means the script hasn't run on this device in this version yet: read what it declares first.
+- "N warnings" on the right means the script may not do what it reads, because on the Supernote `let` and
+  `const` act like `var` (see [Writing scripts](writing-scripts.md)). It still runs; the warnings are also
+  at the start of its run log.
 - **Run…** instead of Run: the script asks for [settings](scripts-with-settings.md) first.
 - "● too much" means it needs more than [Settings](settings.md#what-scripts-may-do) allow; the reason is
   shown, and **Settings** takes you there. It doesn't run until you allow it.

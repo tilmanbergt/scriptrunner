@@ -52,6 +52,9 @@ function isNew(s: ScriptEntry): boolean {
   return s.sha256 !== null && !hasRunBefore(s.file, s.sha256);
 }
 
+/** Warnings listed in the detail panel; the rest are in the run log (design-script-isolation.md §13). */
+const WARNINGS_SHOWN = 2;
+
 const ROW_HEIGHT = 64;
 /** Source rows wrap: one line of code is this high, and about this many characters fit on it. */
 const SOURCE_LINE_HEIGHT = 20;
@@ -178,6 +181,18 @@ export default function ScriptsScreen({onRun, onFill, lastRuns, running, onOpenS
             {currentFit?.kind === 'depends' && currentFit.folders.length ? <StatusLine text={`Runs only on notes in ${currentFit.folders.join(', ')}.`} /> : null}
             {!current.problem && !blocked && isNew(current) ? (
               <StatusLine text="New script: it hasn't run here in this version. Check what it declares above; it can only propose changes, and you see each one before Apply." strong />
+            ) : null}
+            {!current.problem && current.warnings.length ? (
+              <>
+                <StatusLine
+                  text={`${current.warnings.length} ${current.warnings.length === 1 ? 'warning' : 'warnings'}: on the Supernote, let and const act like var, so this script may not do what it reads. It still runs.`}
+                  strong
+                />
+                {current.warnings.slice(0, WARNINGS_SHOWN).map(w => <StatusLine key={w.message} text={w.message} />)}
+                {current.warnings.length > WARNINGS_SHOWN ? (
+                  <StatusLine text={`+ ${current.warnings.length - WARNINGS_SHOWN} more, listed at the start of the run log.`} />
+                ) : null}
+              </>
             ) : null}
             <View style={styles.source}>
               <PagedSection<{n: number; text: string}>

@@ -83,3 +83,15 @@ test('H1 a script is new until it has run in this version; an edit makes it new 
   await loadSettings();
   expect(hasRunBefore('s.js', sha256Hex(v1))).toBe(true);
 });
+
+test('Hermes warnings don\'t block: the catalog lists them, the script runs, the log starts with them (design §13)', async () => {
+  device.scripts.set('loop.js', 'const fns = [];\nfor (let i = 0; i < 3; i++) {\n  fns.push(() => i);\n}\nsn.log(fns.length);');
+  const catalog = await loadCatalog();
+  expect(catalog.ok && catalog.scripts[0].warnings.map(w => w.code)).toEqual(['W1']);
+  await startRun('loop.js');
+  const lines = getRunState()!.log.lines;
+  expect(lines[0]).toMatchObject({kind: 'warn'});
+  expect(lines[0].text).toMatch(/^line 3: this function uses i, which all passes of the loop on line 2 share/);
+  expect(lines[1].kind).toBe('start');
+  expect(lines.map(l => l.text)).toContain('3');
+});

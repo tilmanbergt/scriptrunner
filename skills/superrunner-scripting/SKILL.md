@@ -79,7 +79,10 @@ Details: [workflow and safety](references/workflow-and-safety.md) · [pitfalls](
 - Settings before Run: `// @param <name> <type> "<label>"` (text, number, bool, folder, note, file),
   `sn.params`, `param:<name>` as a place in the rights, file handles with `await text()`, files in
   EXPORT/SuperRunner/Data always readable, `std.parseCsv` and `std.parseJson`.
-- `class`, `**`, `??=`/`||=`/`&&=`, `1_000`, named regex groups and the regex flags d/v are refused with
-  the line: the device's engine can't compile them. Settings → Check the script engine tests a device.
+- Warnings (the script still runs) where `let`/`const` acting like `var` can change a result: functions
+  created in a loop that use its variables, a name declared twice in one function, assigning to a `const`,
+  using a variable before its line. Shown in the Scripts tab and as `warn` lines in the run log.
+- `**`, `??=`/`||=`/`&&=`, `1_000`, named regex groups and the regex flag d are fine on the device;
+  `class` and the flag v are refused with the line. Settings → Check the script engine tests a device.
 - `class` is refused with the line: the device's engine can't compile it. A compile error the device
   reports names the script line.

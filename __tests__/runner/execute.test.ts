@@ -130,10 +130,17 @@ describe('S11 runaway scripts are stopped', () => {
   });
 });
 
-test('shadowed globals: the second barrier behind the static check (isolation §4.4)', async () => {
-  // Declared in a block, so the static check lets the outer use through; the shadow parameter catches it.
-  const r = await executeScript('{ let globalThis = 1; let require = 2; let NativeModules = 3; }\nreturn [typeof globalThis, typeof require, typeof NativeModules];', sn).done;
-  expect(r).toMatchObject({ok: true, value: ['undefined', 'undefined', 'undefined']});
+test('globals by standard scoping: a block-local declaration does not unlock the global outside (isolation §13.4)', async () => {
+  const r = await executeScript('{ let globalThis = 1; }\nreturn typeof globalThis;', sn).done;
+  expect(r.ok).toBe(false);
+  if (!r.ok) {expect(r.failure.message).toMatch(/line 2: globalThis can't be used/);}
+  const own = await executeScript('{ let globalThis = 1; sn.log(globalThis); }\nreturn 1;', sn).done;
+  expect(own.ok).toBe(true);
+});
+
+test('the shadow parameters (second barrier) cover every forbidden global that can be a parameter', () => {
+  const {FORBIDDEN_IDENTIFIERS, SHADOWED_GLOBALS} = require('../../src/domain/isolationRules') as typeof import('../../src/domain/isolationRules');
+  for (const name of Object.keys(FORBIDDEN_IDENTIFIERS).filter(n => n !== 'eval')) {expect(SHADOWED_GLOBALS).toContain(name);}
 });
 
 test('a compile error from the engine names the script line, not the wrapper position', () => {

@@ -12,6 +12,7 @@ import {errorMessage} from '../utils/errorMessage';
 import {prepareLibraries} from './libraries';
 import {SN_VERSION} from './snApi';
 import {transformScript} from './scriptTransform';
+import {HermesWarning, scriptWarnings} from './hermesWarnings';
 
 export interface ScriptEntry {
   file: string;
@@ -28,6 +29,8 @@ export interface ScriptEntry {
   sha256: string | null;
   /** The script's `// @param` lines; empty without any (or when the header is broken). */
   params: ParamDef[];
+  /** Where it may behave differently on the Supernote than it reads (design-script-isolation.md §13). */
+  warnings: HermesWarning[];
 }
 
 export type CatalogResult =
@@ -80,6 +83,7 @@ export async function loadCatalog(): Promise<CatalogResult> {
         rights,
         sha256: source === null ? null : sha256Hex(source),
         params,
+        warnings: source !== null && !problem ? scriptWarnings(source) : [],
       });
     }
     return {ok: true, scripts, foldersReady};

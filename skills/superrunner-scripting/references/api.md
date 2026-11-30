@@ -64,19 +64,18 @@ refusal then starts with "This script tries to get around SuperRunner's checks."
 
 ## What the Supernote's engine takes
 
-Scripts are compiled on the device by Hermes, which supports less than modern JavaScript. SuperRunner
-refuses this syntax before a run, with the line:
+Scripts are compiled on the device by Hermes. SuperRunner refuses what it can't compile, with the line:
 
 - classes aren't supported on the Supernote; use functions and plain objects instead
-- \*\* isn't supported on the Supernote; use Math.pow(a, b)
-- ||=, &&= and ??= aren't supported on the Supernote; write a = a ?? b (or || / &&)
-- numbers with \_ aren't supported on the Supernote; write 1000, not 1\_000
-- named groups (?<name>…) aren't supported on the Supernote; use a numbered group ( … ) and match[1]
-- the regular expression flag d (or v) isn't supported on the Supernote
+- the regular expression flag v isn't supported on the Supernote
 
-Fine: `let`/`const` (but see pitfalls.md about `let` in loops), arrow functions, generators, `async`/`await`
-(SuperRunner rewrites them), destructuring, spread, `?.`, `??`, template literals, getters, object methods,
-`Map`/`Set`, `BigInt`. Settings → Check the script engine shows what one particular device takes.
+Fine: arrow functions, generators, `async`/`await` (SuperRunner rewrites them), destructuring, spread, default
+and rest parameters, `?.`, `??`, `??=`/`||=`/`&&=`, `**`, `1_000`, template literals, getters, object methods,
+regular expressions with named groups, lookbehind and the flags `s`, `u`, `d`, `Map`/`Set`, `BigInt`.
+
+`let` and `const` compile, but behave like `var`: one variable per function, not per block or loop pass.
+SuperRunner warns where that changes a result (see pitfalls.md). Settings → Check the script engine shows
+what one particular device does.
 ## Examples
 
 In `examples/`, each a working script:

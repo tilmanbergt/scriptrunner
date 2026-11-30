@@ -60,10 +60,6 @@ function validate(source) {
   // Syntax the Supernote's engine doesn't take (src/domain/engineRules.ts); SuperRunner refuses it too.
   const engine = [
     [/\bclass\b(\s+[A-Za-z_$][\w$]*)?(\s+extends\b[^{]*)?\s*\{/g, ENGINE_SYNTAX_MESSAGES.class],
-    [/\*\*/g, ENGINE_SYNTAX_MESSAGES.exponent],
-    [/(\|\||&&|\?\?)=/g, ENGINE_SYNTAX_MESSAGES.logicalAssign],
-    [/\b\d[\d_]*_\d/g, ENGINE_SYNTAX_MESSAGES.numericSeparator],
-    [/\(\?<[A-Za-z_$]|\\k</g, ENGINE_SYNTAX_MESSAGES.namedGroup],
   ];
   for (const [re, message] of engine) {
     for (const m of words.matchAll(re)) errors.push(`line ${lineOf(source, m.index)}: ${message}`);

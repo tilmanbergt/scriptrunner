@@ -23,6 +23,10 @@ for (const [canonical, variants] of Object.entries(MAP)) {
   if (FIX_CASE) lookup.set(canonical.toLowerCase(), canonical);
 }
 
+// Another keyword than kw on its page with the given text. A helper taking its values as parameters, so
+// the loop below creates no function that uses the loop's variables (SuperRunner would warn).
+const otherOnPage = (list, kw, text) => list.some(o => o !== kw && o.page === kw.page && o.text === text);
+
 const notes = await sn.notes({ folder: FOLDER, recursive: true });
 let renamed = 0, removed = 0;
 
@@ -33,7 +37,7 @@ for (const note of notes) {
     const canonical = lookup.get(kw.text.trim().toLowerCase());
     if (!canonical || canonical === kw.text) continue;
 
-    const alreadyThere = keywords.some(o => o !== kw && o.page === kw.page && o.text === canonical);
+    const alreadyThere = otherOnPage(keywords, kw, canonical);
     if (alreadyThere) {
       sn.plan.removeKeyword(note, kw.page, kw.text, { why: `duplicate of "${canonical}"` });
       removed++;

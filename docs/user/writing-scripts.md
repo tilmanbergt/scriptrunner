@@ -43,4 +43,7 @@ documentation for script authors, also without an AI.
 - Declare as little as the script needs, and prefer the current note to whole folders.
 - Use only `sn` and plain JavaScript. SuperRunner refuses scripts that use `Function`, `eval`,
   `globalThis`, `.constructor`, `.prototype` and similar ways around `sn`; the message names the line.
+- The Supernote runs JavaScript with one difference that matters: `let` and `const` act like `var`, one
+  variable per function. The Scripts tab warns where that can change a result (for example a function
+  created in a loop that uses the loop's variable); the script still runs. `class` isn't available.
 - Try new scripts on a copy of a note first.

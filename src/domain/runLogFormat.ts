@@ -7,7 +7,7 @@
  *   11:24:03 start
  */
 
-export type RunLogKind = 'start' | 'log' | 'plan' | 'apply' | 'error' | 'end' | 'info' | 'trace' | 'result' | 'section' | 'count' | 'out';
+export type RunLogKind = 'start' | 'log' | 'plan' | 'apply' | 'error' | 'end' | 'info' | 'trace' | 'result' | 'section' | 'count' | 'out' | 'warn';
 
 export interface RunLogLine {
   time: number;

@@ -30,9 +30,14 @@
   `self` or `window` yourself is fine; the global of that name isn't.
 - **No classes.** The Supernote's script engine refuses `class` (like async methods); SuperRunner says so
   with the line. Use functions that return plain objects.
-- **`let` in loops.** Hermes lists block scoping as unfinished. Don't rely on each loop pass having its
-  own `let` variable when you create functions inside a loop (`for (let i …) fns.push(() => i)`): pass
-  the value as an argument or use `array.map` instead.
+- **`let` and `const` behave like `var`** on the Supernote: one variable per function, not per block or
+  loop pass, and a `const` can be reassigned. SuperRunner warns (the script still runs) where that can
+  change a result; write so that there are no warnings:
+  - no function created inside a loop that uses the loop's variables, also not a callback that runs at
+    once (`items.some(x => x === kw)` inside `for (const kw …)` warns). Put it in a helper defined before
+    the loop that takes the value as a parameter: `const hasKw = (list, kw) => list.some(x => x === kw);`;
+  - no name declared twice in one function (an inner `const page` under an outer `page`);
+  - no assignment to a `const`, no use of a `let`/`const` before its line.
 - **`await` every read and every async `std` call** (`std.find`, `std.ensureKeyword`, `std.ensureNoKeyword`,
   `std.renameKeywords`, `note.keywords()`, `file.text()`). A call without `await` may still be running when the
   script ends; SuperRunner then stops it, and what it would have planned is lost.
@@ -40,5 +45,3 @@
   what the script itself reads (`sn.notes({folder, recursive: deep})`). `sn.params` is fixed for the run.
   Read a file with `await sn.params.f.text()` (at most 1 MB) and parse it with `std.parseCsv` / `std.parseJson`.
   `default:current-folder` is empty when SuperRunner was opened from a document; the person then picks.
-- **Newer syntax** (`**`, `??=`, `1_000`, named regex groups) is refused with the line; see the engine
-  section in api.md.

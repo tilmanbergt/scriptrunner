@@ -25,8 +25,13 @@
   built-ins are frozen and code built from text is refused; such a refusal can't be caught and keeps no
   plan. If the device's self-check fails, no script runs. Values passed to `sn` are read once. The run
   log says `isolation: checked`.
-- `**`, `??=`/`||=`/`&&=`, numeric separators (`1_000`), named regex groups and the regex flags d/v are
-  refused with the line and what to write instead (Hermes' feature page: not supported).
+- **Warnings for Hermes scoping** (design-script-isolation.md §13): on the Supernote `let` and `const` act like
+  `var`. The Scripts tab and the run log (`warn` lines) say where that can change a result: a function created
+  in a loop that uses the loop's variables, a name declared twice in one function, an assignment to a `const`,
+  a variable used before its line. The script still runs. The isolation check now resolves names by standard
+  scoping (a block-local declaration no longer covers the same name outside the block).
+- `**`, `??=`/`||=`/`&&=`, numeric separators (`1_000`), named regex groups and the regex flag d work in
+  scripts (checked on the device); `class` and the flag v are refused with the line.
 - Settings → **Check the script engine**: tries which JavaScript features scripts can use on this
   Supernote and saves the result to `EXPORT/SuperRunner/Logs/…_engine-check.log`.
 - `class` in a script is refused with its line (the device's engine can't compile it); a compile error

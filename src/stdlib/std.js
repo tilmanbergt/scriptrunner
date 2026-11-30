@@ -113,6 +113,10 @@ async function find(options) {
   const all = (o.keywords || []).map(norm);
   const any = (o.anyKeywords || []).map(norm);
   const contains = (list, wanted) => list.some(k => norm(k).includes(wanted));
+  // Helpers that take the page's keywords as a parameter: no function created in the loop below uses
+  // its variables (Hermes scoping, design-script-isolation.md §13).
+  const containsAll = (list, words) => words.every(w => contains(list, w));
+  const containsAny = (list, words) => words.some(w => contains(list, w));
 
   const hits = [];
   for (const note of await sn.notes({ folder: o.folder, recursive: o.recursive !== false })) {
@@ -121,8 +125,8 @@ async function find(options) {
     const stars = o.starred ? new Set(await note.stars()) : null;
     for (let page = 1; page <= note.pageCount; page++) {
       const kws = (byPage.get(page) || []).map(k => k.text);
-      if (!all.every(w => contains(kws, w))) continue;
-      if (any.length && !any.some(w => contains(kws, w))) continue;
+      if (!containsAll(kws, all)) continue;
+      if (any.length && !containsAny(kws, any)) continue;
       if (stars && !stars.has(page)) continue;
       if ((o.dateFrom || o.dateTo) && !kws.some(k => inRange(k, o.dateFrom, o.dateTo))) continue;
       hits.push({ note, page, keywords: kws });
@@ -153,6 +157,12 @@ async function ensureNoKeyword(note, page, match, why) {
   return n;
 }
 
+// Another keyword than `kw` on its page with the text `text`. A helper, so the loop in renameKeywords
+// creates no function that uses its variables (Hermes scoping, design-script-isolation.md §13).
+function otherOnPage(list, kw, text) {
+  return list.some(o => o !== kw && o.page === kw.page && o.text === text);
+}
+
 /**
  * renameKeywords(note, table, why?): `table` is {canonical: [variants…]} (compared with kw.same). Plans renaming
  * each variant to its canonical form, or removing it where the canonical form is already on the page. Returns
@@ -170,7 +180,7 @@ async function renameKeywords(note, table, why) {
   for (const kw of keywords) {
     const canonical = lookup.get(norm(kw.text));
     if (!canonical || canonical === kw.text) continue;
-    const already = keywords.some(o => o !== kw && o.page === kw.page && o.text === canonical);
+    const already = otherOnPage(keywords, kw, canonical);
     if (already) {
       sn.plan.removeKeyword(note, kw.page, kw.text, { why: why || `duplicate of "${canonical}"` });
       removed++;

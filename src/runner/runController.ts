@@ -31,6 +31,7 @@ import {ResultRow, ResultsCollector} from './results';
 import {RunLog} from './runLog';
 import {ScriptClock} from './scriptClock';
 import {getSettings, markRun} from './settingsStore';
+import {scriptWarnings} from './hermesWarnings';
 import {buildSn, SN_VERSION, SnProgress} from './snApi';
 
 export type RunStatus = 'starting' | 'running' | 'done' | 'failed' | 'refused';
@@ -224,6 +225,8 @@ export async function startRun(scriptName: string, options: {budgetMs?: number; 
     uses: prepared.libraries.length ? usesLogLine(prepared.libraries) : undefined,
     isolation: 'checked',
   });
+  // Hermes scoping warnings (design-script-isolation.md §13): before the start line, so a shared log shows them.
+  for (const w of scriptWarnings(source)) {runLog.add('warn', w.message);}
   runLog.add('start', `${fileName(gate.note)} · page ${gate.startPage + 1} of ${gate.fingerprint.pageCount}${traced ? ' · tracing sn calls' : ''}`);
   const clock = new ScriptClock(Date.now, options.budgetMs ?? settings.budgetMinutes * 60000);
   const recorder = new PlanRecorder(gate.scope, () => gate.pageSize);

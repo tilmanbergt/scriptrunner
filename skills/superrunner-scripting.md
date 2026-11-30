@@ -78,8 +78,11 @@ Details: [workflow and safety](#workflow-and-safety) · [pitfalls](#pitfalls).
 - Settings before Run: `// @param <name> <type> "<label>"` (text, number, bool, folder, note, file),
   `sn.params`, `param:<name>` as a place in the rights, file handles with `await text()`, files in
   EXPORT/SuperRunner/Data always readable, `std.parseCsv` and `std.parseJson`.
-- `class`, `**`, `??=`/`||=`/`&&=`, `1_000`, named regex groups and the regex flags d/v are refused with
-  the line: the device's engine can't compile them. Settings → Check the script engine tests a device.
+- Warnings (the script still runs) where `let`/`const` acting like `var` can change a result: functions
+  created in a loop that use its variables, a name declared twice in one function, assigning to a `const`,
+  using a variable before its line. Shown in the Scripts tab and as `warn` lines in the run log.
+- `**`, `??=`/`||=`/`&&=`, `1_000`, named regex groups and the regex flag d are fine on the device;
+  `class` and the flag v are refused with the line. Settings → Check the script engine tests a device.
 - `class` is refused with the line: the device's engine can't compile it. A compile error the device
   reports names the script line.
 
@@ -151,19 +154,18 @@ refusal then starts with "This script tries to get around SuperRunner's checks."
 
 ## What the Supernote's engine takes
 
-Scripts are compiled on the device by Hermes, which supports less than modern JavaScript. SuperRunner
-refuses this syntax before a run, with the line:
+Scripts are compiled on the device by Hermes. SuperRunner refuses what it can't compile, with the line:
 
 - classes aren't supported on the Supernote; use functions and plain objects instead
-- \*\* isn't supported on the Supernote; use Math.pow(a, b)
-- ||=, &&= and ??= aren't supported on the Supernote; write a = a ?? b (or || / &&)
-- numbers with \_ aren't supported on the Supernote; write 1000, not 1\_000
-- named groups (?<name>…) aren't supported on the Supernote; use a numbered group ( … ) and match[1]
-- the regular expression flag d (or v) isn't supported on the Supernote
+- the regular expression flag v isn't supported on the Supernote
 
-Fine: `let`/`const` (but see pitfalls.md about `let` in loops), arrow functions, generators, `async`/`await`
-(SuperRunner rewrites them), destructuring, spread, `?.`, `??`, template literals, getters, object methods,
-`Map`/`Set`, `BigInt`. Settings → Check the script engine shows what one particular device takes.
+Fine: arrow functions, generators, `async`/`await` (SuperRunner rewrites them), destructuring, spread, default
+and rest parameters, `?.`, `??`, `??=`/`||=`/`&&=`, `**`, `1_000`, template literals, getters, object methods,
+regular expressions with named groups, lookbehind and the flags `s`, `u`, `d`, `Map`/`Set`, `BigInt`.
+
+`let` and `const` compile, but behave like `var`: one variable per function, not per block or loop pass.
+SuperRunner warns where that changes a result (see pitfalls.md). Settings → Check the script engine shows
+what one particular device does.
 ## Examples
 
 In `examples/`, each a working script:
@@ -430,9 +432,14 @@ when the run ends without an error. Good for indexes and lists the person wants 
   `self` or `window` yourself is fine; the global of that name isn't.
 - **No classes.** The Supernote's script engine refuses `class` (like async methods); SuperRunner says so
   with the line. Use functions that return plain objects.
-- **`let` in loops.** Hermes lists block scoping as unfinished. Don't rely on each loop pass having its
-  own `let` variable when you create functions inside a loop (`for (let i …) fns.push(() => i)`): pass
-  the value as an argument or use `array.map` instead.
+- **`let` and `const` behave like `var`** on the Supernote: one variable per function, not per block or
+  loop pass, and a `const` can be reassigned. SuperRunner warns (the script still runs) where that can
+  change a result; write so that there are no warnings:
+  - no function created inside a loop that uses the loop's variables, also not a callback that runs at
+    once (`items.some(x => x === kw)` inside `for (const kw …)` warns). Put it in a helper defined before
+    the loop that takes the value as a parameter: `const hasKw = (list, kw) => list.some(x => x === kw);`;
+  - no name declared twice in one function (an inner `const page` under an outer `page`);
+  - no assignment to a `const`, no use of a `let`/`const` before its line.
 - **`await` every read and every async `std` call** (`std.find`, `std.ensureKeyword`, `std.ensureNoKeyword`,
   `std.renameKeywords`, `note.keywords()`, `file.text()`). A call without `await` may still be running when the
   script ends; SuperRunner then stops it, and what it would have planned is lost.
@@ -440,8 +447,6 @@ when the run ends without an error. Good for indexes and lists the person wants 
   what the script itself reads (`sn.notes({folder, recursive: deep})`). `sn.params` is fixed for the run.
   Read a file with `await sn.params.f.text()` (at most 1 MB) and parse it with `std.parseCsv` / `std.parseJson`.
   `default:current-folder` is empty when SuperRunner was opened from a document; the person then picks.
-- **Newer syntax** (`**`, `??=`, `1_000`, named regex groups) is refused with the line; see the engine
-  section in api.md.
 
 
 ---
@@ -462,6 +467,7 @@ when the run ends without an error. Good for indexes and lists the person wants 
 | `This script needs more than SuperRunner allows: changes keywords in Note/Work, but SuperRunner allows no keyword changes.` | The header declares more than Settings → What scripts may do allows | Ask the person to allow it in Settings, or narrow the header |
 | `This script tries to get around SuperRunner's checks. line 5: Function can't be used in scripts: …` (also `.constructor`, `globalThis`, `require`, `__…`, `Reflect`) | The script uses something that would get around `sn`; it doesn't run | Rewrite with `sn` and plain JavaScript; there is no way around it |
 | `line 21: classes aren't supported on the Supernote; use functions and plain objects instead` | `class` syntax; the device's engine can't compile it | Use functions that return plain objects |
+| `warn line 12: this function uses note, which all passes of the loop on line 9 share on the Supernote. …` (also: `… is declared again here …`, `… is a const; …`, `… is used before it is declared …`) | A warning, not an error: the script runs, but `let`/`const` act like `var` on the device | Rewrite as pitfalls.md says until there are no warnings |
 | `line 4: Promise = …: scripts can't change globals; declare your own variable with let or const` | Assigning to a global the script didn't declare | Declare the variable with `let`/`const` |
 | `line 3: @add: write // @change …` | A header word from an old draft | Use the grammar in header-and-rights.md |
 | `line 4: @param: "choice" isn't a parameter type: use text, number, bool, folder, note, file` | A `@param` line SuperRunner can't use (also: label not in quotes, an option the type doesn't have) | Fix the line it names; see header-and-rights.md |
@@ -626,6 +632,8 @@ const CHANGED_SINCE = '';                  // only notes whose file changed on/a
 
 const ISO = /^\d{4}-\d{2}-\d{2}/;
 const has = (list, wanted) => list.some(k => k.toLowerCase().includes(wanted.toLowerCase()));
+const hasAll = (list, words) => words.every(w => has(list, w));
+const hasAny = (list, words) => words.some(w => has(list, w));
 
 const notes = await sn.notes({ folder: FOLDER, recursive: true });
 let hits = 0;
@@ -641,8 +649,8 @@ for (const note of notes) {
 
   for (let page = 1; page <= note.pageCount; page++) {
     const kws = perPage.get(page) || [];
-    if (!ALL_KEYWORDS.every(w => has(kws, w))) continue;
-    if (ANY_KEYWORDS.length && !ANY_KEYWORDS.some(w => has(kws, w))) continue;
+    if (!hasAll(kws, ALL_KEYWORDS)) continue;
+    if (ANY_KEYWORDS.length && !hasAny(kws, ANY_KEYWORDS)) continue;
     if (starred && !starred.has(page)) continue;
 
     let date = '';
@@ -818,11 +826,12 @@ const PATTERNS = [
 ];
 // --------------------------
 
+const matches = text => PATTERNS.some(p => p.test(text));
 const note = sn.note();
 let count = 0;
 
 for (const kw of await note.keywords()) {
-  if (PATTERNS.some(p => p.test(kw.text))) {
+  if (matches(kw.text)) {
     sn.plan.removeKeyword(note, kw.page, kw.text);
     count++;
   }
@@ -914,6 +923,10 @@ for (const [canonical, variants] of Object.entries(MAP)) {
   if (FIX_CASE) lookup.set(canonical.toLowerCase(), canonical);
 }
 
+// Another keyword than kw on its page with the given text. A helper taking its values as parameters, so
+// the loop below creates no function that uses the loop's variables (SuperRunner would warn).
+const otherOnPage = (list, kw, text) => list.some(o => o !== kw && o.page === kw.page && o.text === text);
+
 const notes = await sn.notes({ folder: FOLDER, recursive: true });
 let renamed = 0, removed = 0;
 
@@ -924,7 +937,7 @@ for (const note of notes) {
     const canonical = lookup.get(kw.text.trim().toLowerCase());
     if (!canonical || canonical === kw.text) continue;
 
-    const alreadyThere = keywords.some(o => o !== kw && o.page === kw.page && o.text === canonical);
+    const alreadyThere = otherOnPage(keywords, kw, canonical);
     if (alreadyThere) {
       sn.plan.removeKeyword(note, kw.page, kw.text, { why: `duplicate of "${canonical}"` });
       removed++;

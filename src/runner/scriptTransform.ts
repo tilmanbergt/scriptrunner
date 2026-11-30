@@ -20,14 +20,14 @@
  * Every insertion stays on its line, so script line N is line N + 1 of the returned body.
  * Refused with the script line: async methods, async generators, `for await`, a destructuring
  * pattern in `catch`, and the syntax Hermes' runtime compiler refuses (domain/engineRules.ts: classes,
- * `**`, `??=`/`||=`/`&&=`, `1_000`, named regex groups, regex flags d and v). Pure apart from acorn and magic-string.
+ * the regex flag v). Pure apart from acorn and magic-string.
  */
 import * as acorn from 'acorn';
 import * as walk from 'acorn-walk';
 import MagicString from 'magic-string';
 import {ISOLATION_PREFIX, SHADOWED_GLOBALS as ISOLATION_SHADOWED} from '../domain/isolationRules';
 import {checkIsolation} from './isolationCheck';
-import {ENGINE_SYNTAX_MESSAGES, hasNamedGroup, UNSUPPORTED_REGEX_FLAGS} from '../domain/engineRules';
+import {ENGINE_SYNTAX_MESSAGES, UNSUPPORTED_REGEX_FLAGS} from '../domain/engineRules';
 
 export class ScriptSyntaxError extends Error {
   readonly line: number;
@@ -81,16 +81,19 @@ function canYield(ancestors: Node[]): boolean {
 /** Line of script source → line of the generated body. */
 export const BODY_LINE_OFFSET = 1;
 
+/** How scripts are parsed: by the transform, and by the Hermes warnings (hermesWarnings.ts). */
+export const SCRIPT_PARSE_OPTIONS = {
+  ecmaVersion: 2022,
+  sourceType: 'script',
+  allowAwaitOutsideFunction: true,
+  allowReturnOutsideFunction: true,
+  locations: true,
+} as const;
+
 export function transformScript(source: string): string {
   let ast: Node;
   try {
-    ast = acorn.parse(source, {
-      ecmaVersion: 2022,
-      sourceType: 'script',
-      allowAwaitOutsideFunction: true,
-      allowReturnOutsideFunction: true,
-      locations: true,
-    }) as Node;
+    ast = acorn.parse(source, SCRIPT_PARSE_OPTIONS) as Node;
   } catch (e: any) {
     const loc = e?.loc ?? {line: 0, column: 0};
     throw new ScriptSyntaxError(String(e?.message ?? e).replace(/\s*\(\d+:\d+\)$/, ''), loc.line, loc.column + 1);
@@ -115,19 +118,8 @@ export function transformScript(source: string): string {
     Class(node: Node) {
       fail(node, ENGINE_SYNTAX_MESSAGES.class);
     },
-    BinaryExpression(node: Node) {
-      if (node.operator === '**') {fail(node, ENGINE_SYNTAX_MESSAGES.exponent);}
-    },
-    AssignmentExpression(node: Node) {
-      if (node.operator === '**=') {fail(node, ENGINE_SYNTAX_MESSAGES.exponent);}
-      if (node.operator === '||=' || node.operator === '&&=' || node.operator === '??=') {fail(node, ENGINE_SYNTAX_MESSAGES.logicalAssign);}
-    },
     Literal(node: Node) {
-      if ((typeof node.value === 'number' || node.bigint !== undefined) && String(node.raw).includes('_')) {
-        fail(node, ENGINE_SYNTAX_MESSAGES.numericSeparator);
-      }
       if (node.regex) {
-        if (hasNamedGroup(node.regex.pattern)) {fail(node, ENGINE_SYNTAX_MESSAGES.namedGroup);}
         const flag = UNSUPPORTED_REGEX_FLAGS.find(f => String(node.regex.flags).includes(f));
         if (flag) {fail(node, ENGINE_SYNTAX_MESSAGES.regexFlag(flag));}
       }

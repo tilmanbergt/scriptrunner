@@ -1,6 +1,8 @@
 # Technical design: script isolation (checked scripts and unrestricted scripts)
 
-Status: v3 (2026-11-29): X1, X2 and X5 built (§10, device test pending); X3 and X4 not built.
+Status: v5 (2026-11-30): X1, X2, X5 built and passed on the device (§10–§12); engine rules and the
+engine check built (§11); §13 built as Y1–Y3 on top of the script-parameters feature (§13.10, device test
+Y4 pending). X3 and X4 not built.
 Earlier: DRAFT v2 (2026-11-29). v2: sharing scripts publicly (Reddit and similar) is the expected main
 use, so third-party scripts are the main threat model (§1.4); X1, X2 and X4 come before sharing is
 encouraged, unrestricted mode only on demand (§8, open point 1).
@@ -585,7 +587,9 @@ inner block.
   Use-before-declaration stays as it is (gives `undefined`), documented.
 - **D. Document only.**
 
-**Proposed: A, then C.** The product promise stays "SuperRunner JavaScript is Hermes JavaScript, checked":
+**Decided (Tilman, 2026-11-29): A, and warnings instead of C** — see §13. No rewrite (B), no refusals for
+scoping, no exceptions for array methods: keep it simple, and warn where something strange could happen.
+The original proposal was: **A, then C.** The product promise stays "SuperRunner JavaScript is Hermes JavaScript, checked":
 SuperRunner doesn't claim standard semantics, but it never lets a script be silently wrong where it can see
 the risk; the refusal says what to write instead. People comfortable with JavaScript get a precise,
 explainable rule (it is pre-2015 `var` scoping), the AI skill gets two short rules, and the engine check
@@ -594,3 +598,182 @@ real scripts; C's scope analysis is the groundwork for it. The scope analysis al
 check's "declared anywhere in the script" (§10) precise. Open: whether C's array-method list is enough, or
 whether a script author needs a way to say "this callback runs at once" (proposed: no, the helper-function
 form always works).
+
+## 13. Hermes scoping: warnings, and the relaxed syntax rules (decided, to build: Y1–Y4)
+
+### 13.1 Decisions
+
+- **SuperRunner JavaScript is Hermes JavaScript, checked.** SuperRunner doesn't try to make scripts
+  behave like standard JavaScript (no rewrite of scoping) and doesn't add special cases (no list of array
+  methods whose callbacks count as safe). It refuses only what the device can't run, and **warns** where a
+  script may behave differently from what it looks like.
+- **Warnings don't stop a script.** They are shown before the run and written into the run log; Run stays
+  possible. An author who knows what the warning means can ignore it.
+- **The five refusals that were too strict go** (A): `**`/`**=`, `??=`/`||=`/`&&=`, numeric separators,
+  named regex groups and `\k<…>`, the flag `d`. `class` stays refused (the device can't compile it), as do
+  the flag `v` (acorn can't parse it at the configured version) and everything in §4.1.
+- Built after the script-parameters feature is finished, on top of it.
+
+### 13.2 Requirements
+
+**H-R1** A script that uses `let`/`const` in one of the ways of §13.3 gets a warning naming the line, the
+variable and, where there is one, the other line involved; in plain words what happens on the Supernote.
+
+**H-R2** Warnings are found before any code runs (same parse as the transform), shown in the Scripts tab's
+detail panel, and written as `warn` lines at the start of the run log. Run is not blocked.
+
+**H-R3** The rules are simple to state: each warning is one sentence an author can check against the code,
+without knowing SuperRunner's internals. No exceptions by method name, library or call shape.
+
+**H-R4** The example scripts and `std` have no warnings (adjusted where needed); the AI skill states the
+rules and `validate.js` reports the same warnings, so AI-written scripts avoid them.
+
+**H-R5** The engine check reports the device's scoping as a known difference, not as a problem, and says
+when a device behaves like standard JavaScript after all (then the warnings could be dropped).
+
+### 13.3 The warnings
+
+Scopes are as standard JavaScript defines them (§13.4); "function" means any function, arrow, method,
+getter or the script itself. All four concern `let` and `const` only (`var` behaves the same everywhere).
+
+| # | When | Message |
+|---|---|---|
+| W1 | A function created inside a loop uses a `let`/`const` that belongs to that loop: declared in the loop head (`for (let i…)`, `for (const x of …)`) or in a block inside the loop body, outside the function | `line 12: this function uses note, which all passes of the loop on line 9 share on the Supernote. If it runs after its pass (later, or after an await), it sees the value of the last pass.` |
+| W2 | A `let`/`const` declares a name that an enclosing block, or a parameter, of the same function already declares | `line 20: page is declared again here (first on line 4); on the Supernote both are the same variable, so this one overwrites the other.` |
+| W3 | A value is assigned to a `const` | `line 7: limit is a const; on the Supernote assigning to it doesn't fail, the value changes.` |
+| W4 | A `let`/`const` is used before its declaration, in the same function (uses inside other functions don't count, they may run later) | `line 3: total is used before it is declared on line 8; on the Supernote it is undefined here.` |
+
+W1 warns also when the function runs at once (`items.map(x => x + i)` inside the loop): the rule doesn't
+look at how a function is called (H-R3). The message says when it matters, so the author can judge; the
+skill and Help show the forms that never warn (a loop-free `map` over the data, or a helper function that
+takes the value as a parameter).
+
+Sibling blocks that reuse a name, function parameters, and names in different functions don't warn: on
+the device they behave as written.
+
+### 13.4 Design
+
+**Scope analysis** (`runner/scopeAnalysis.ts`, pure apart from acorn-walk): from the acorn tree, function
+scopes (the script, each function) and block scopes (blocks, loop heads, `catch`, `switch`), each binding
+with its kind (`var`, `let`, `const`, `param`, `function`, `catch`), declaring node and line, and each
+identifier reference resolved to a binding or to the global level, with its position and whether it is an
+assignment. Standard resolution, not the device's: what the author reads.
+
+Used by:
+- **The warnings** (`runner/hermesWarnings.ts`): W1 walks loops and the functions inside them; W2 compares
+  each `let`/`const` with the bindings of enclosing block scopes up to its function scope; W3 checks
+  assignments that resolve to a `const`; W4 compares the position of a reference with its binding's
+  declaration when both are in the same function.
+- **The isolation check** (§4.1): "declared anywhere in the script" becomes "resolves to a binding of the
+  script at this place". Stricter and exact; the shadow parameters stay as the second barrier.
+
+**Where warnings show.**
+- `transformScript` returns the body and the warnings (`{body, warnings}`); `scriptCatalog.ts` keeps them
+  with the entry, `runController.ts` writes them as `warn line N: …` after the log header.
+- Scripts tab, detail panel: a **Checks** block under what the script declares: "2 warnings" and the rows
+  (line, text), paged like every list. This is the same place the parallel isolation work shows its
+  findings; the two share the block (decided when building, with whatever that work put there). The list
+  rows stay as they are.
+- `validate.js`: the warnings as `warning:` lines (validate exits 0 with warnings, 1 with errors), using the
+  same scope analysis transpiled into it (`gen-skill.mjs`, like rights.ts) or, if that is too large, the
+  same rules on its own parse; decided in Y3.
+
+**Engine check** (§11): the four scoping entries become `known` (verdict "known Hermes behaviour,
+SuperRunner warns (W1–W4)"); if one of them behaves as standard on a device, the verdict is "standard on
+this device: the warning could be dropped". The five relaxed features get run checks: `2 ** 3` is `8`;
+`a ??= 1` assigns; `1_000 === 1000`; `"2026".match(/(?<y>\d+)/).groups.y` is `"2026"`; `/b/d.exec("ab").indices[0][0]` is `1`.
+
+### 13.5 Files
+
+New: `src/runner/scopeAnalysis.ts`, `src/runner/hermesWarnings.ts`, `__tests__/runner/scope.test.ts`,
+`__tests__/runner/hermes-warnings.test.ts`, `docs/dev/escape-probes/probe-6-warnings.js`.
+Changed: `domain/engineRules.ts` (relaxed rules, run checks, known differences, warning texts),
+`runner/scriptTransform.ts` (no refusals for the five; returns warnings), `runner/isolationCheck.ts`
+(scope-based globals), `runner/scriptCatalog.ts`, `runner/runController.ts`, `runner/execute.ts` (uses
+`transformScript(...).body`), the Scripts screen's detail panel, `skill-src` (pitfalls, api section,
+validate), `docs/user/writing-scripts.md` (two sentences), CHANGELOG, the engine tests.
+
+### 13.6 Test scenarios
+
+- **W1** `for (let i…) fns.push(() => i)` warns, naming the loop's line; `for (const note of notes)
+  jobs.push(note.keywords().then(k => use(note)))` warns; a `let` declared in the loop body and used by a
+  function created there warns; `items.map(x => x + i)` inside the loop warns too (no exceptions); a
+  function created before the loop and called in it doesn't warn; a function that uses only its own
+  parameters doesn't warn.
+- **W2** an inner `const page` under an outer `const page` in the same function warns with both lines; a
+  `let` equal to a parameter's name warns; sibling blocks reusing a name don't; the same name in two
+  functions doesn't.
+- **W3** `const c = 1; c = 2;` and `c++` warn; a `let` doesn't.
+- **W4** use before the declaration in the same function warns; a use inside a function created before the
+  declaration doesn't.
+- **No warnings** for every example script and `std` (adjusted where needed), and for probe scripts 1–5
+  except where they test exactly this.
+- **Warnings don't block:** a script with warnings runs; the run log starts with its `warn` lines; the
+  Scripts detail lists them.
+- **Isolation, now scope-exact:** `{ let globalThis = 1; } globalThis.x` is refused (the outer use is the
+  global); `function f(window) { return window; }` still passes.
+- **Relaxed rules:** `2 ** 3`, `a ??= 1`, `1_000`, a named group and the flag `d` pass the transform and
+  validate.js; `class` and the flag `v` are still refused.
+- **Engine check:** on V8 the scoping entries are "standard on this device"; with fake device answers
+  (`3,3,3`) they are "known", not problems.
+
+### 13.7 Steps
+
+| Step | Content | Done when |
+|---|---|---|
+| Y1 | Relax the five rules: run checks in the engine check, refusals removed (transform, validate.js, skill api section, CHANGELOG) | Jest; device: engine check shows them `ok` |
+| Y2 | Scope analysis; isolation check on it | Jest (scope tests, isolation tests unchanged or stricter) |
+| Y3 | Warnings W1–W4, transform result with warnings, catalog, run log, Scripts detail Checks block (shared with the parallel isolation work), validate.js warnings, skill and Help sentences, examples/std warning-free | Jest; `npm run check` |
+| Y4 | Device test: probe 6 (one case per warning) shows each warning in the Scripts detail and the log and still runs; engine check shows the scoping as known | device |
+
+### 13.8 Skill impact
+
+- *pitfalls:* "Scripts run on Hermes: `let` and `const` behave like `var` (one variable per function).
+  SuperRunner warns about the four cases where that changes a result; write so that there are no
+  warnings: no functions in loops that use the loop's variables (use a helper function that takes the
+  value as a parameter), no name declared twice in one function."
+- *api section* (§11): the relaxed syntax moves from "refused" to "fine"; `class` stays refused.
+- *errors-and-logs:* the four warning texts and the `warn` log line.
+- `validate.js`: reports the warnings; CHANGES line.
+
+### 13.9 Open points
+
+1. Whether the list rows in the Scripts tab get a marker for scripts with warnings, or only the detail
+   panel shows them (proposed: detail only, decided together with the parallel isolation work's display).
+2. validate.js: transpile the scope analysis into it or reimplement the four rules on acorn there
+   (validate.js has no acorn today; bundling it adds ~250 KB to the skill).
+
+### 13.10 As built: Y1–Y3 (2026-11-30)
+
+Built on main after the script-parameters feature. Checked off the device: TypeScript, ESLint, 290 Jest tests
+(new: `__tests__/runner/scope.test.ts`, `__tests__/runner/hermes-warnings.test.ts`, a scenario in
+`__tests__/scenarios/isolation.test.ts`), `gen-std`, `gen-skill`, `gen-user-docs`, the release bundle compiled
+with hermesc. Device test: `docs/dev/device-test-isolation.md` rows 11–14 with `probe-6-warnings.js`.
+
+- **Y1.** `engineRules.ts`: only `class` and the regex flag `v` are refused. The five relaxed features are run
+  checks in the engine check (`**`/`**=`, `??=`/`||=`/`&&=`, `1_000`, a named group with `.groups`, `d` with
+  `.indices`). The four scoping entries carry `known: 'W1'…'W4'`: verdict `known` ("behaves like var …
+  SuperRunner warns") or `standard-here` ("warning … isn't needed here"); the summary counts problems, known
+  differences and rules a device wouldn't need. `validate.js` and the skill's API section follow.
+- **Y2.** `runner/scopeAnalysis.ts`: own walker (no new dependency): function and block scopes, hoisting of
+  `var` and function declarations, loop heads as scopes that know their loop (`while`/`do` bodies too),
+  catch and switch scopes, references with a write flag. The isolation check takes its globals from it, so a
+  block-local declaration no longer covers the same name outside the block (the execute test for the shadow
+  parameters now checks the refusal, and that the shadow list covers every forbidden global).
+- **Y3.** `runner/hermesWarnings.ts`: W1–W4 as §13.3, one W1 per function and variable; `scriptWarnings(source)`
+  parses with the transform's options (`SCRIPT_PARSE_OPTIONS`). The catalog keeps `warnings` per script; the
+  Scripts detail panel shows "N warnings: on the Supernote, let and const act like var, so this script may not
+  do what it reads. It still runs.", the first two warnings and "+ N more, listed at the start of the run log"
+  (not a paged list, a deviation from §13.4: two lines keep the panel stable); list rows unchanged. The run
+  log writes each warning as a `warn` line before `start` (new run-log kind). Help: Writing scripts and
+  Scripts and runs; skill: pitfalls (the helper-function form), errors-and-logs; validate.js has no warnings
+  (decided: keep it out for now).
+- **H-R4 in practice.** W1 has no exceptions, so it also fires on callbacks that run at once. Nine places in
+  the examples and `std` warned (`every`/`some` over the page's keywords inside a page loop). They now call
+  helpers defined before the loop that take the values as parameters (`hasAll`, `hasAny`, `matches`,
+  `otherOnPage`, `containsAll`, `containsAny`); behaviour unchanged. Worth watching on real shared scripts:
+  if most W1 warnings turn out to be such immediate callbacks, the warning text or the rule may need another
+  look (§13.9).
+- **Repository note:** the copy of this design in `docs/dev/history/` had lost §13 when the parameters
+  commit went in (an older copy was committed); restored with this change.
+

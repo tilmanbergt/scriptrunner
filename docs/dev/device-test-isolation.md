@@ -20,7 +20,10 @@ Copy `docs/dev/escape-probes/*.js` to `EXPORT/SuperRunner/Scripts/`, open a test
 
 | 9 | Run Probe 5 (`probe-5-let.js`) | Runs to the end; send the log. A `FAIL` on a `let` line means Hermes shares the loop variable (design §11) |
 | 10 | Settings → **Check the script engine** → **Check** | "No problems found" or a count; send `EXPORT/SuperRunner/Logs/<date>_<time>_engine-check.log` |
-| 11 | A script with `const a = 2 ** 3;` | "● error", "line 1: ** isn't supported on the Supernote; use Math.pow(a, b)" |
+| 11 | A script with `class A {}` | "● error", "line 1: classes aren't supported on the Supernote; use functions and plain objects instead" |
+| 12 | Probe 6 (`probe-6-warnings.js`) in the Scripts tab | Right side: "4 warnings: …" and the first two (lines 7 and 11), "+ 2 more…"; Run enabled |
+| 13 | Run Probe 6 | Runs; the Log starts with four `warn` lines (7, 11, 14, 16), then `start`; it logs `loop: 3,3,3 · page: 5 · limit: 2`, `before: undefined`, `done` (the Hermes behaviour the warnings describe) |
+| 14 | Settings → Check the script engine | The five newer syntax checks (`**`, `??=`, `1_000`, named group, flag d) are `ok`; the four scoping lines say "behaves like var … SuperRunner warns (W1–W4)"; no `FAIL` |
 
 If a run says "SuperRunner couldn't secure scripts on this device (…)", note the text in brackets: that is
 the self-check (X0-5) and decides how to go on.

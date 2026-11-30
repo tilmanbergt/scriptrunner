@@ -12,36 +12,16 @@ const LIBRARIES = {"std":"0.1.0"};
 // ---- src/domain/engineRules.ts ----
 const ENGINE_SYNTAX_MESSAGES = {
     class: "classes aren't supported on the Supernote; use functions and plain objects instead",
-    exponent: "** isn't supported on the Supernote; use Math.pow(a, b)",
-    logicalAssign: "||=, &&= and ??= aren't supported on the Supernote; write a = a ?? b (or || / &&)",
-    numericSeparator: "numbers with _ aren't supported on the Supernote; write 1000, not 1_000",
-    namedGroup: "named groups (?<name>…) aren't supported on the Supernote; use a numbered group ( … ) and match[1]",
     regexFlag: (flag) => `the regular expression flag ${flag} isn't supported on the Supernote`,
 };
-const UNSUPPORTED_REGEX_FLAGS = ['d', 'v'];
-function hasNamedGroup(pattern) {
-    for (let i = 0; i < pattern.length; i++) {
-        const c = pattern[i];
-        if (c === '\\') {
-            if (pattern[i + 1] === 'k' && pattern[i + 2] === '<') {
-                return true;
-            }
-            i++;
-            continue;
-        }
-        if (c === '(' && pattern[i + 1] === '?' && pattern[i + 2] === '<' && pattern[i + 3] !== '=' && pattern[i + 3] !== '!') {
-            return true;
-        }
-    }
-    return false;
-}
+const UNSUPPORTED_REGEX_FLAGS = ['v'];
 const ENGINE_FEATURES = [
     { id: 'class', label: 'class', kind: 'compile', source: 'class A {}', refused: true },
-    { id: 'exponent', label: '** operator', kind: 'compile', source: 'var a = 2 ** 3;', refused: true },
-    { id: 'logical-assign', label: '??= ||= &&=', kind: 'compile', source: 'var a = null; a ??= 1; a ||= 2; a &&= 3;', refused: true },
-    { id: 'numeric-separator', label: 'numeric separator 1_000', kind: 'compile', source: 'var a = 1_000;', refused: true },
-    { id: 'named-group', label: 'regex named group', kind: 'compile', source: 'var r = /(?<y>\\d+)/;', refused: true },
-    { id: 'regex-d', label: 'regex flag d', kind: 'compile', source: 'var r = /a/d;', refused: true },
+    { id: 'exponent', label: '** operator', kind: 'run', source: 'var a = 2; a **= 2; return String(2 ** 3) + "," + a;', expect: '8,4' },
+    { id: 'logical-assign', label: '??= ||= &&=', kind: 'run', source: 'var a = null, b = 0, c = 1; a ??= 1; b ||= 2; c &&= 3; return [a, b, c].join(",");', expect: '1,2,3' },
+    { id: 'numeric-separator', label: 'numeric separator 1_000', kind: 'run', source: 'return String(1_000 === 1000);', expect: 'true' },
+    { id: 'named-group', label: 'regex named group', kind: 'run', source: 'var m = "2026-11".match(/(?<y>\\d+)-(\\d+)/); return m.groups.y + "," + m[2];', expect: '2026,11' },
+    { id: 'regex-d', label: 'regex flag d', kind: 'run', source: 'return String(/b/d.exec("ab").indices[0][0]);', expect: '1' },
     { id: 'async', label: 'async function (rewritten)', kind: 'compile', source: 'async function f() {}' },
     { id: 'let-const', label: 'let and const', kind: 'compile', source: 'let a = 1; const b = 2;' },
     { id: 'method', label: 'object method shorthand', kind: 'compile', source: 'var o = { m() { return 1; } };' },
@@ -60,10 +40,10 @@ const ENGINE_FEATURES = [
     { id: 'regex-lookbehind', label: 'regex lookbehind', kind: 'compile', source: 'var r = /(?<=a)b/;' },
     { id: 'regex-s', label: 'regex flag s', kind: 'compile', source: 'var r = /a.b/s;' },
     { id: 'regex-u-property', label: 'regex \\p{…} with u', kind: 'compile', source: 'var r = /\\p{L}/u;' },
-    { id: 'let-loop', label: 'let in a loop: one variable per pass', kind: 'run', source: 'var f = []; for (let i = 0; i < 3; i++) f.push(function () { return i; }); return f.map(function (g) { return g(); }).join(",");', expect: '0,1,2' },
-    { id: 'let-block', label: 'let stays in its block', kind: 'run', source: '{ let b = 1; } return typeof b;', expect: 'undefined' },
-    { id: 'let-before', label: 'let used before its line', kind: 'run', source: 'try { x; let x = 1; return "no error"; } catch (e) { return e.name; }', expect: 'ReferenceError' },
-    { id: 'const-assign', label: 'const can\'t be reassigned', kind: 'run', source: 'const c = 1; try { c = 2; return "reassigned"; } catch (e) { return e.name; }', expect: 'TypeError' },
+    { id: 'let-loop', label: 'let in a loop: one variable per pass', kind: 'run', source: 'var f = []; for (let i = 0; i < 3; i++) f.push(function () { return i; }); return f.map(function (g) { return g(); }).join(",");', expect: '0,1,2', known: 'W1' },
+    { id: 'let-block', label: 'let stays in its block', kind: 'run', source: '{ let b = 1; } return typeof b;', expect: 'undefined', known: 'W2' },
+    { id: 'let-before', label: 'let used before its line', kind: 'run', source: 'try { x; let x = 1; return "no error"; } catch (e) { return e.name; }', expect: 'ReferenceError', known: 'W4' },
+    { id: 'const-assign', label: 'const can\'t be reassigned', kind: 'run', source: 'const c = 1; try { c = 2; return "reassigned"; } catch (e) { return e.name; }', expect: 'TypeError', known: 'W3' },
     { id: 'array-at', label: 'Array.prototype.at', kind: 'run', source: 'return typeof [].at;', expect: 'function' },
     { id: 'array-findlast', label: 'Array.prototype.findLast', kind: 'run', source: 'return typeof [].findLast;', expect: 'function' },
     { id: 'array-flat', label: 'Array.prototype.flat', kind: 'run', source: 'return typeof [].flat;', expect: 'function' },
@@ -84,6 +64,11 @@ function judgeFeature(f, o) {
     if (!o.ok) {
         return { verdict: 'problem', text: `${f.label}: PROBLEM, the device refuses it: ${o.error}` };
     }
+    if (f.known) {
+        return o.value === f.expect
+            ? { verdict: 'standard-here', text: `${f.label}: standard on this device (${o.value}); warning ${f.known} isn't needed here` }
+            : { verdict: 'known', text: `${f.label}: behaves like var on this device (${o.value}, standard: ${f.expect}); SuperRunner warns (${f.known})` };
+    }
     if (f.kind === 'run' && o.value !== f.expect) {
         return { verdict: 'problem', text: `${f.label}: PROBLEM, gives ${JSON.stringify(o.value)}, expected ${JSON.stringify(f.expect)}` };
     }
@@ -91,11 +76,12 @@ function judgeFeature(f, o) {
 }
 function formatEngineReport(results, header) {
     const judged = results.map(r => judgeFeature(r.feature, r.outcome));
-    const order = ['problem', 'works-but-refused', 'refused-as-expected', 'ok'];
+    const order = ['problem', 'standard-here', 'works-but-refused', 'known', 'refused-as-expected', 'ok'];
     const lines = [...judged].sort((a, b) => order.indexOf(a.verdict) - order.indexOf(b.verdict)).map(j => `${j.verdict === 'ok' ? 'ok  ' : j.verdict === 'problem' ? 'FAIL' : 'info'} ${j.text}`);
     const problems = judged.filter(j => j.verdict === 'problem').length;
-    const relaxable = judged.filter(j => j.verdict === 'works-but-refused').length;
-    const summary = `${results.length} checks: ${problems} problems, ${relaxable} refused by SuperRunner although the device takes them`;
+    const relaxable = judged.filter(j => j.verdict === 'works-but-refused' || j.verdict === 'standard-here').length;
+    const known = judged.filter(j => j.verdict === 'known').length;
+    const summary = `${results.length} checks: ${problems} problems, ${known} known Hermes differences, ${relaxable} rules this device wouldn't need`;
     return { text: ['# SuperRunner engine check', ...header, summary, '', ...lines, ''].join('\n'), problems, relaxable };
 }
 
@@ -1360,10 +1346,6 @@ function validate(source) {
   // Syntax the Supernote's engine doesn't take (src/domain/engineRules.ts); SuperRunner refuses it too.
   const engine = [
     [/\bclass\b(\s+[A-Za-z_$][\w$]*)?(\s+extends\b[^{]*)?\s*\{/g, ENGINE_SYNTAX_MESSAGES.class],
-    [/\*\*/g, ENGINE_SYNTAX_MESSAGES.exponent],
-    [/(\|\||&&|\?\?)=/g, ENGINE_SYNTAX_MESSAGES.logicalAssign],
-    [/\b\d[\d_]*_\d/g, ENGINE_SYNTAX_MESSAGES.numericSeparator],
-    [/\(\?<[A-Za-z_$]|\\k</g, ENGINE_SYNTAX_MESSAGES.namedGroup],
   ];
   for (const [re, message] of engine) {
     for (const m of words.matchAll(re)) errors.push(`line ${lineOf(source, m.index)}: ${message}`);
