@@ -18,6 +18,10 @@
   runner policy. File settings give a handle with `await text()`; files in `EXPORT/SuperRunner/Data/`
   (created at start) are always readable through one. `std.parseCsv`, `std.parseJson`. The run log has
   a `params:` line. Text fields have Kept GTD's Select all · Copy · Cut · Paste strip.
+- **Faster Scripts tab**: the checked script list is kept in memory by file name, size and modified time, so
+  coming back to the tab (Done after a run, closing a script's settings, reopening SuperRunner) lists the folder
+  and checks only new or changed scripts; the bundled `std` is checked once, not once per script. **Reload**
+  checks every script again.
 - **Examples on the device** (`docs/dev/history/technical-design-examples-and-parsing.md` §4–§5): SuperRunner
   writes the bundled examples to `EXPORT/SuperRunner/Scripts/Examples/` and `Data/Examples/` on first start and
   whenever the bundle changed, replacing files of the same name; nothing else is written. Scripts in

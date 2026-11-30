@@ -2,6 +2,10 @@
  * The scripts in EXPORT/SuperRunner/Scripts, for the Scripts screen: name and description from the
  * header, the source, and whether the script would even start (syntax and rewrite checked up
  * front, so a broken script shows "● error" in the list instead of failing at Run).
+ *
+ * Checking a script parses it twice (transform, Hermes warnings), which is slow on the device. So the
+ * entries are kept in memory, outside the screen, by file name, size and modified time: a later load lists
+ * the folder and checks only new or changed files (`fresh` checks all again: the Reload link).
  */
 import {ParamDef, parseParams} from '../domain/params';
 import {Rights} from '../domain/rights';
@@ -40,7 +44,17 @@ export type CatalogResult =
   | {ok: true; scripts: ScriptEntry[]; foldersReady: boolean}
   | {ok: false; reason: 'read' | 'error'; message: string};
 
-export async function loadCatalog(): Promise<CatalogResult> {
+/** The last checked entry per file, and the size and modified time it was checked at. */
+const checked = new Map<string, {size: number; mtimeMs: number; entry: ScriptEntry}>();
+let lastScripts: ScriptEntry[] | null = null;
+
+/** The list as last loaded (to show at once while it is loaded again), or null before the first load. */
+export function cachedCatalog(): ScriptEntry[] | null {
+  return lastScripts;
+}
+
+export async function loadCatalog(options: {fresh?: boolean} = {}): Promise<CatalogResult> {
+  if (options.fresh) {checked.clear();}
   let foldersReady = false;
   try {
     foldersReady = await ensureFolders();
@@ -51,6 +65,11 @@ export async function loadCatalog(): Promise<CatalogResult> {
     const files = await listScripts();
     const scripts: ScriptEntry[] = [];
     for (const f of files) {
+      const known = checked.get(f.name);
+      if (known && known.size === f.size && known.mtimeMs === f.mtimeMs) {
+        scripts.push(known.entry);
+        continue;
+      }
       let source: string | null = null;
       let problem: string | null = null;
       try {
@@ -75,7 +94,7 @@ export async function loadCatalog(): Promise<CatalogResult> {
           if (!libs.ok) {problem = libs.message;}
         }
       }
-      scripts.push({
+      const entry: ScriptEntry = {
         file: f.name,
         example: isExampleFile(f.name),
         name: header?.name ?? fallbackName(f.name),
@@ -88,8 +107,14 @@ export async function loadCatalog(): Promise<CatalogResult> {
         sha256: source === null ? null : sha256Hex(source),
         params,
         warnings: source !== null && !problem ? scriptWarnings(source) : [],
-      });
+      };
+      // An unreadable file is checked again next time (it may be readable then).
+      if (source === null) {checked.delete(f.name);} else {checked.set(f.name, {size: f.size, mtimeMs: f.mtimeMs, entry});}
+      scripts.push(entry);
     }
+    const listed = new Set(files.map(f => f.name));
+    for (const name of [...checked.keys()]) {if (!listed.has(name)) {checked.delete(name);}}
+    lastScripts = scripts;
     return {ok: true, scripts, foldersReady};
   } catch (e) {
     if (e instanceof PermissionMissing) {return {ok: false, reason: 'read', message: "Reading isn't allowed."};}

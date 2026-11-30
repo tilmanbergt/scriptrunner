@@ -6,7 +6,7 @@
  * The source is fully readable: long lines wrap. A script with `// @param` lines shows Run… instead
  * of Run, which opens its settings (design-script-parameters.md §8, step 1).
  */
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import PagedSection from '../ui/PagedSection';
 import PillButton from '../ui/PillButton';
@@ -19,7 +19,7 @@ import {clockTime} from '../domain/runLogFormat';
 import {displayPath, fileName, SCRIPTS_FOLDER} from '../supernote/devicePaths';
 import {getCurrentFile, isNotePath} from '../supernote/hostContext';
 import {ensureFileReadPermission} from '../supernote/pluginPermissions';
-import {loadCatalog, ScriptEntry} from '../runner/scriptCatalog';
+import {cachedCatalog, loadCatalog, ScriptEntry} from '../runner/scriptCatalog';
 import {subscribeExamples} from '../runner/examples';
 import {getPolicy, subscribePolicy} from '../runner/policyStore';
 import {hasRunBefore, subscribeSettings} from '../runner/settingsStore';
@@ -69,12 +69,15 @@ function sourceRowHeight(r: {text: string}): number {
 
 export default function ScriptsScreen({onRun, onFill, lastRuns, running, onOpenSettings}: Props): React.JSX.Element {
   const {textColor, borderColor} = useThemeColors();
-  const [loading, setLoading] = useState(true);
-  const [scripts, setScripts] = useState<ScriptEntry[]>([]);
+  // The list as last loaded shows at once; loading again only checks new or changed files (scriptCatalog).
+  const [loading, setLoading] = useState(() => cachedCatalog() === null);
+  const [scripts, setScripts] = useState<ScriptEntry[]>(() => cachedCatalog() ?? []);
   const [status, setStatus] = useState<{text: string; needsRead?: boolean} | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(() => cachedCatalog()?.[0]?.file ?? null);
   const [note, setNote] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  /** The Reload link checks every file again, not only new or changed ones. */
+  const reloadAll = useRef(false);
   useEinkRefreshOnLoad(loading);
   const [, setPolicyTick] = useState(0);
   useEffect(() => subscribePolicy(() => setPolicyTick(t => t + 1)), []);
@@ -82,8 +85,10 @@ export default function ScriptsScreen({onRun, onFill, lastRuns, running, onOpenS
   useEffect(() => subscribeExamples(() => setReloadKey(k => k + 1)), []);
 
   const load = useCallback(async () => {
-    setLoading(true);
-    const [catalog, current] = await Promise.all([loadCatalog(), getCurrentFile().catch(() => ({path: null, page: 0}))]);
+    if (cachedCatalog() === null || reloadAll.current) {setLoading(true);}
+    const options = {fresh: reloadAll.current};
+    reloadAll.current = false;
+    const [catalog, current] = await Promise.all([loadCatalog(options), getCurrentFile().catch(() => ({path: null, page: 0}))]);
     setNote(isNotePath(current.path) ? current.path : null);
     if (catalog.ok) {
       setScripts(catalog.scripts);
@@ -111,7 +116,12 @@ export default function ScriptsScreen({onRun, onFill, lastRuns, running, onOpenS
         <PagedSection<ScriptEntry>
           header={`${displayPath(SCRIPTS_FOLDER)} · ${scripts.length} script${scripts.length === 1 ? '' : 's'}`}
           headerAccessory={
-            <Pressable onPress={() => setReloadKey(k => k + 1)} hitSlop={8}>
+            <Pressable
+              onPress={() => {
+                reloadAll.current = true;
+                setReloadKey(k => k + 1);
+              }}
+              hitSlop={8}>
               <Text style={styles.link}>Reload</Text>
             </Pressable>
           }

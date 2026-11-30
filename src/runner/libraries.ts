@@ -29,6 +29,21 @@ export const bundledResolver: LibraryResolver = {
 };
 
 /** Resolves and checks every library a script uses, before any code runs. */
+/** A bundled library's transform result by its source: it can't change while SuperRunner runs (one parse, not one per script). */
+const transformed = new Map<string, string | null>();
+
+function transformError(source: string): string | null {
+  if (!transformed.has(source)) {
+    try {
+      transformScript(source);
+      transformed.set(source, null);
+    } catch (e) {
+      transformed.set(source, (e as Error).message);
+    }
+  }
+  return transformed.get(source) ?? null;
+}
+
 export function prepareLibraries(
   names: string[],
   snVersion: number,
@@ -44,11 +59,8 @@ export function prepareLibraries(
     if (header.header.requires > snVersion) {
       return {ok: false, message: `${name} ${lib.version} needs SuperRunner's script API level ${header.header.requires}; this SuperRunner has ${snVersion}.`};
     }
-    try {
-      transformScript(lib.source);
-    } catch (e) {
-      return {ok: false, message: `${name} ${lib.version}: ${(e as Error).message}`};
-    }
+    const error = transformError(lib.source);
+    if (error !== null) {return {ok: false, message: `${name} ${lib.version}: ${error}`};}
     libraries.push(lib);
   }
   return {ok: true, libraries};

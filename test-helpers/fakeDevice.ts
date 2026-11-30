@@ -81,6 +81,8 @@ export const device = {
   files: new Map<string, string>(),
   /** readTextFile calls. */
   textReads: 0,
+  /** readScript calls (the catalog reads only new or changed scripts). */
+  scriptReads: 0,
   /** writeExample with this name fails (a full disk). */
   failExample: null as string | null,
 
@@ -108,6 +110,7 @@ export const device = {
     this.files = new Map();
     this.textReads = 0;
     this.failExample = null;
+    this.scriptReads = 0;
     this.outputs = new Map();
     this.listings = 0;
     this.keywordReads = 0;
@@ -339,6 +342,13 @@ const SCRIPT_NAME = /^[A-Za-z0-9 ._-]{1,80}\.js$/;
 /** Scripts/ and Scripts/Examples/ (SuperRunnerPaths.scriptFile). */
 const SCRIPT_FILE = /^(Examples\/)?(?!\.)[A-Za-z0-9 ._-]{1,80}\.js$/;
 const EXAMPLE_DATA_NAME = /^[A-Za-z0-9 _-][A-Za-z0-9 ._-]{0,79}\.(txt|md|csv|json)$/;
+/** A number that changes with the text: the fake's modified time of a script. */
+function contentStamp(text: string): number {
+  let h = 7;
+  for (let i = 0; i < text.length; i++) {h = (h * 31 + text.charCodeAt(i)) % 2147483647;}
+  return h;
+}
+
 /** Where Data/Examples files land in `device.files`. */
 export const DATA_EXAMPLES = '/storage/emulated/0/EXPORT/SuperRunner/Data/Examples';
 const LOG_NAME = /^\d{4}-\d{2}-\d{2}_\d{4}_[a-z0-9-]{1,60}\.log$/;
@@ -350,10 +360,12 @@ export const fakeSuperRunnerFile = {
   },
   listScripts: async () => {
     if (needs(READ)) {throw new Error('no READ permission');}
-    return [...device.scripts.entries()].map(([name, src]) => ({name, size: src.length, mtimeMs: 1}));
+    // The modified time follows the content, as a real edit changes it (the catalog keeps entries by it).
+    return [...device.scripts.entries()].map(([name, src]) => ({name, size: src.length, mtimeMs: contentStamp(src)}));
   },
   readScript: async (name: string) => {
     if (needs(READ)) {throw new Error('no READ permission');}
+    device.scriptReads++;
     if (!SCRIPT_FILE.test(name)) {throw new Error(`not a script file name SuperRunner accepts: ${name}`);}
     const src = device.scripts.get(name);
     if (src === undefined) {throw new Error(`no such script: ${name}`);}
